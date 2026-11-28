@@ -227,14 +227,26 @@ export function applyTurnStarted(
 					planName: event.planName?.trim() || undefined
 				}
 			: null;
+	const userText = (event.text ?? '').trim()
+		? event.text!
+		: planBuildFields
+			? planBuildDisplayContent(event.planName ?? '', event.planId!)
+			: '';
 	if (existingAssistant) {
 		if (chromePostRun(state.chrome) && isRiverTurnStarted(event)) return state;
+		// Card opened by a stamped delta before its opener: it has no user row yet.
+		const needsUser =
+			Boolean(userText) &&
+			!existingAssistant.clientMessageId &&
+			!state.entries.some(
+				e => e.role === 'user' && (sameTurn(e, existingAssistant) || sameTurn(e, event))
+			);
 		const victim = rerunVictim(event);
 		const interruptRunId =
 			state.pendingInterrupt && sameTurn(state.pendingInterrupt, event)
 				? serverRunIdOf(event)
 				: undefined;
-		return {
+		const resumed: TranscriptState = {
 			...rememberDocument(
 				state,
 				interruptRunId ?? existingAssistant.turnId ?? event.turnId ?? event.clientMessageId
@@ -280,6 +292,27 @@ export function applyTurnStarted(
 				};
 			})
 		};
+		if (!needsUser) return resumed;
+		const at = resumed.entries.findIndex(e => e.id === existingAssistant.id);
+		const openerOrigin = liveOrigin(event);
+		return {
+			...resumed,
+			entries: [
+				...resumed.entries.slice(0, at),
+				{
+					id: `user-${event.turnId ?? event.clientMessageId}`,
+					role: 'user',
+					text: userText,
+					status: 'done',
+					turnId: event.turnId,
+					clientMessageId: event.clientMessageId,
+					...(openerOrigin ? {origin: openerOrigin} : {}),
+					...liveFrom(event),
+					...(planBuildFields ?? {})
+				},
+				...resumed.entries.slice(at)
+			]
+		};
 	}
 	if (chromePostRun(state.chrome) && isRiverTurnStarted(event)) return state;
 	const staleStreamingSealed = state.entries.map(entry =>
@@ -288,11 +321,6 @@ export function applyTurnStarted(
 			: entry
 	);
 	const schedOrigin = liveOrigin(event);
-	const userText = (event.text ?? '').trim()
-		? event.text!
-		: planBuildFields
-			? planBuildDisplayContent(event.planName ?? '', event.planId!)
-			: '';
 	const planBuild = planBuildFields ?? {};
 	const entries = [...staleStreamingSealed];
 	if (userText || planBuildFields) {

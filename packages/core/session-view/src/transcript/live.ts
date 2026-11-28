@@ -70,43 +70,69 @@ export function applyReasoningDelta(
 	event: Extract<BridgeEvent, {type: 'reasoning_delta'}>
 ): TranscriptState {
 	if (subagentRunIdOf(event)) return state;
-	// Stamped turnId: never fall back onto a prior remapped streaming card.
-	// Optimistic window (turnId === clientMessageId) may remap; otherwise wait for turn_started.
 	if (
 		event.turnId &&
 		!chromePostRun(state.chrome) &&
 		!documentCard(state, event.turnId, {strictTurn: true})
 	) {
-		const candidate = documentCard(state);
-		const unconfirmed =
-			candidate &&
-			candidate.status === 'streaming' &&
-			(!candidate.turnId || candidate.turnId === candidate.clientMessageId);
-		if (!(candidate && unconfirmed)) return state;
+		// Reasoning never opens a card on its own: without a blank opener it waits for turn_started.
+		if (!event.text || !claimableOpener(state)) return state;
+		return bindStampedDelta(state, event.turnId, entry => pushThinkingSegment(entry, event.text));
+	}
+	return patchAssistant(state, event.turnId, entry =>
+		clearWaitState(pushThinkingSegment(entry, event.text))
+	);
+}
+
+/** Optimistic opener not yet bound to a server run: streaming, client-keyed, still blank. */
+function claimableOpener(state: TranscriptState): TranscriptEntry | undefined {
+	const card = documentCard(state);
+	if (!card || card.status !== 'streaming') return undefined;
+	if (card.turnId && card.turnId !== card.clientMessageId) return undefined;
+	const blank =
+		!card.text.trim() && !card.reasoning && !card.tools?.length && !card.segments?.length;
+	return blank ? card : undefined;
+}
+
+// A stamped delta for an unknown run either claims the blank optimistic opener or opens its own
+// card — never a card that already streamed content (that is the previous turn).
+function bindStampedDelta(
+	state: TranscriptState,
+	turnId: string,
+	update: (entry: TranscriptEntry) => TranscriptEntry
+): TranscriptState {
+	const candidate = claimableOpener(state);
+	if (candidate) {
 		const wasActive = entryMatchesKey(candidate, chromeRunId(state.chrome));
 		return rememberDocument(
 			{
 				...state,
 				chrome: wasActive
-					? runChromeTransition(state.chrome, {run: {id: event.turnId, fromServer: true}})
+					? runChromeTransition(state.chrome, {run: {id: turnId, fromServer: true}})
 					: state.chrome,
 				entries: state.entries.map(entry => {
-					if (entry === candidate) {
-						return {
-							...clearWaitState(pushThinkingSegment(entry, event.text)),
-							turnId: event.turnId
-						};
-					}
+					if (entry === candidate) return {...clearWaitState(update(entry)), turnId};
 					const pairedUser = entry.role === 'user' && sameTurn(entry, candidate);
-					return pairedUser ? {...entry, turnId: event.turnId} : entry;
+					return pairedUser ? {...entry, turnId} : entry;
 				})
 			},
-			event.turnId
+			turnId
 		);
 	}
-	return patchAssistant(state, event.turnId, entry =>
-		clearWaitState(pushThinkingSegment(entry, event.text))
-	);
+	const fresh: TranscriptEntry = {
+		id: `assistant-${turnId}`,
+		role: 'assistant',
+		text: '',
+		reasoning: '',
+		status: 'streaming',
+		turnId,
+		tools: [],
+		segments: []
+	};
+	return {
+		...rememberDocument(state, turnId),
+		entries: [...state.entries, clearWaitState(update(fresh))]
+	};
 }
 
 export function applyAssistantDelta(
@@ -119,52 +145,9 @@ export function applyAssistantDelta(
 		!chromePostRun(state.chrome) &&
 		!documentCard(state, event.turnId, {strictTurn: true})
 	) {
-		const candidate = documentCard(state);
-		const unconfirmed =
-			candidate &&
-			candidate.status === 'streaming' &&
-			(!candidate.turnId || candidate.turnId === candidate.clientMessageId);
-		if (candidate && unconfirmed) {
-			const wasActive = entryMatchesKey(candidate, chromeRunId(state.chrome));
-			return rememberDocument(
-				{
-					...state,
-					chrome: wasActive
-						? runChromeTransition(state.chrome, {run: {id: event.turnId, fromServer: true}})
-						: state.chrome,
-					entries: state.entries.map(entry => {
-						if (entry === candidate) {
-							return {
-								...clearWaitState(
-									pushAssistantSegment(entry, event.text, event.unitId, persistDelta(event))
-								),
-								turnId: event.turnId
-							};
-						}
-						const pairedUser = entry.role === 'user' && sameTurn(entry, candidate);
-						return pairedUser ? {...entry, turnId: event.turnId} : entry;
-					})
-				},
-				event.turnId
-			);
-		}
-		const fresh: TranscriptEntry = {
-			id: `assistant-${event.turnId}`,
-			role: 'assistant',
-			text: '',
-			reasoning: '',
-			status: 'streaming',
-			turnId: event.turnId,
-			tools: [],
-			segments: []
-		};
-		const seeded = clearWaitState(
-			pushAssistantSegment(fresh, event.text, event.unitId, persistDelta(event))
+		return bindStampedDelta(state, event.turnId, entry =>
+			pushAssistantSegment(entry, event.text, event.unitId, persistDelta(event))
 		);
-		return {
-			...rememberDocument(state, event.turnId),
-			entries: [...state.entries, seeded]
-		};
 	}
 	return patchAssistant(state, event.turnId, entry =>
 		clearWaitState(pushAssistantSegment(entry, event.text, event.unitId, persistDelta(event)))

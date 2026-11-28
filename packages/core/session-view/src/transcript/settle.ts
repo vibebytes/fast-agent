@@ -49,7 +49,8 @@ function reviveChatRun(state: TranscriptState, runId: string, isChat: boolean): 
 	// its heartbeat carries `turnId`, so seed the chrome and keep Stop reachable.
 	if (!revived && !isChat) return state;
 	return {
-		...state,
+		// No card owns this run yet: the remembered document is the previous turn.
+		...(revived ? state : forgetDocument(state)),
 		chrome: runChromeTransition(state.chrome, {
 			run: {id: runId, fromServer: true},
 			postRun: false,

@@ -508,6 +508,73 @@ test('stamped delta with an unknown turnId opens its own card instead of polluti
 	);
 });
 
+const thinkingTurnA = (state: ReturnType<typeof createTranscriptState>) => {
+	state = applyBridgeEvent(state, {type: 'turn_started', turnId: 'cA', clientMessageId: 'cA', text: 'question A'});
+	state = applyBridgeEvent(state, {type: 'reasoning_delta', turnId: 'cA', text: 'OLD-THINK'});
+	return applyBridgeEvent(state, {type: 'assistant_delta', turnId: 'cA', text: 'answer A'});
+};
+
+const assertNextTurnOwnsThinking = (state: ReturnType<typeof createTranscriptState>) => {
+	assert.deepEqual(
+		state.entries.map(e => `${e.role}:${e.role === 'user' ? e.text : (e.reasoning ?? '')}`),
+		['user:question A', 'assistant:OLD-THINK', 'user:question B', 'assistant:NEW-THINK']
+	);
+	const cardA = state.entries[1]!;
+	assert.equal(cardA.turnId, 'cA');
+	assert.equal(cardA.text, 'answer A');
+};
+
+test('next-turn reasoning never lands on a live prior card that already has content', () => {
+	let state = thinkingTurnA(createTranscriptState());
+	state = applyBridgeEvent(state, {type: 'reasoning_delta', turnId: 'runB', text: 'EARLY'});
+	state = applyBridgeEvent(state, {type: 'turn_started', turnId: 'runB', clientMessageId: 'cB', text: 'question B'});
+	state = applyBridgeEvent(state, {type: 'reasoning_delta', turnId: 'runB', text: 'NEW-THINK'});
+	assertNextTurnOwnsThinking(state);
+});
+
+test('next-turn reasoning racing ahead of the prior terminal stays off the prior card', () => {
+	let state = thinkingTurnA(createTranscriptState());
+	state = applyBridgeEvent(state, {type: 'reasoning_delta', turnId: 'runB', text: 'EARLY'});
+	state = applyBridgeEvent(state, {type: 'turn_finished', turnId: 'cA', success: true});
+	state = applyBridgeEvent(state, {type: 'turn_started', turnId: 'runB', clientMessageId: 'cB', text: 'question B'});
+	state = applyBridgeEvent(state, {type: 'reasoning_delta', turnId: 'runB', text: 'NEW-THINK'});
+	assertNextTurnOwnsThinking(state);
+});
+
+test('next-turn assistant prose racing ahead of its opener keeps a user row for that turn', () => {
+	let state = thinkingTurnA(createTranscriptState());
+	state = applyBridgeEvent(state, {type: 'turn_finished', turnId: 'cA', success: true});
+	state = applyBridgeEvent(state, {type: 'run_state', runId: 'runB', turnId: 'runB', state: 'running', ts: 1});
+	state = applyBridgeEvent(state, {type: 'assistant_delta', turnId: 'runB', text: 'answer B'});
+	state = applyBridgeEvent(state, {type: 'turn_started', turnId: 'runB', clientMessageId: 'cB', text: 'question B'});
+	assert.deepEqual(
+		state.entries.map(e => `${e.role}:${e.text}`),
+		['user:question A', 'assistant:answer A', 'user:question B', 'assistant:answer B']
+	);
+	assert.equal(state.entries[1]!.status, 'done');
+});
+
+test('blank optimistic opener still claims the first stamped reasoning', () => {
+	let state = thinkingTurnA(createTranscriptState());
+	state = applyBridgeEvent(state, {type: 'turn_finished', turnId: 'cA', success: true});
+	state = applyBridgeEvent(state, {type: 'turn_started', turnId: 'cB', clientMessageId: 'cB', text: 'question B'});
+	state = applyBridgeEvent(state, {type: 'reasoning_delta', turnId: 'runB', text: 'NEW-THINK'});
+	assertNextTurnOwnsThinking(state);
+	assert.equal(state.entries[3]!.turnId, 'runB');
+	assert.equal(state.entries[2]!.turnId, 'runB');
+	assert.equal(state.entries[1]!.status, 'done');
+});
+
+test('run_state for an unknown run does not reopen the finished card for unstamped reasoning', () => {
+	let state = thinkingTurnA(createTranscriptState());
+	state = applyBridgeEvent(state, {type: 'turn_finished', turnId: 'cA', success: true});
+	state = applyBridgeEvent(state, {type: 'run_state', runId: 'runB', turnId: 'runB', state: 'running', ts: 1});
+	state = applyBridgeEvent(state, {type: 'reasoning_delta', text: 'NEW-THINK'});
+	const cardA = state.entries.find(e => e.role === 'assistant' && e.turnId === 'cA')!;
+	assert.equal(cardA.reasoning, 'OLD-THINK');
+	assert.equal(cardA.status, 'done');
+});
+
 test('unstamped delta keeps the lastDocumentId fallback (live chrome)', () => {
 	let state = createTranscriptState();
 	state = applyBridgeEvent(state, {
