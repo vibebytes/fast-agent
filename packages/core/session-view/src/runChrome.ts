@@ -60,8 +60,11 @@ export function canStopSession(input: {
 	chrome: RunChrome | undefined;
 	streaming: boolean;
 	goalBusy: boolean;
+	/** A background Proc occupies the composer on its own (design §4: Stop cancels it too). */
+	procActive?: boolean;
 }): boolean {
 	return (
+		input.procActive === true ||
 		chromeRunId(input.chrome) !== undefined ||
 		input.streaming ||
 		chromeAwaitingSettlement(input.chrome) ||

@@ -72,6 +72,18 @@ export function stubCatalogYaml(baseUrl: string): string {
 	].join('\n');
 }
 
+/** Settings-center provider row for the stub (the engine serves its catalog from the DB, not models.yaml). */
+export function stubProviderCommand(baseUrl: string): Record<string, unknown> {
+	return {
+		type: 'UpsertProvider',
+		name: 'stub',
+		presetKey: 'custom-openai',
+		baseUrl,
+		credential: 'sk-stub',
+		seedModelsJson: JSON.stringify([{modelId: 'stub-model', displayName: 'stub-model', aliases: ['default']}])
+	};
+}
+
 async function freePort(): Promise<number> {
 	return new Promise((resolve, reject) => {
 		const server = net.createServer();
@@ -92,7 +104,10 @@ export async function makeEngineFixture(baseUrl: string): Promise<EngineFixture>
 	await mkdir(path.join(root, 'run'), {recursive: true});
 	await mkdir(path.join(root, 'runtime'), {recursive: true});
 	await writeFile(path.join(project, 'conf', 'models.yaml'), stubCatalogYaml(baseUrl));
-	const [agentPort, agentHttpPort] = await Promise.all([freePort(), freePort()]);
+	// Every port the engine claims must be private: a running Fast.app holds the defaults (ENGINE_BUSY).
+	const [agentPort, agentHttpPort, enrollPort, wssPort, wsPort] = await Promise.all([
+		freePort(), freePort(), freePort(), freePort(), freePort()
+	]);
 	return {
 		root,
 		project,
@@ -104,6 +119,9 @@ export async function makeEngineFixture(baseUrl: string): Promise<EngineFixture>
 			FAST_USE_SYSTEM_JAVA: '1',
 			FAST_AGENT_PORT: String(agentPort),
 			FAST_AGENT_HTTP_PORT: String(agentHttpPort),
+			FAST_ENROLL_PORT: String(enrollPort),
+			FAST_BRIDGE_WSS_PORT: String(wssPort),
+			FAST_BRIDGE_WS_PORT: String(wsPort),
 			...(process.env.FAST_ENGINES_YAML
 				? {FAST_ENGINES_YAML: process.env.FAST_ENGINES_YAML}
 				: existsSync(path.join(devEngineRoot, 'modules/engine/current/conf/engines.yaml'))

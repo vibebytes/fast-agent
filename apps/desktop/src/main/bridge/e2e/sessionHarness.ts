@@ -77,7 +77,7 @@ export class EngineSessionHarness {
 				controller.handleEvent(e);
 			},
 			onLog: line => {
-				if (h.logs.length < 500) h.logs.push(line);
+				if (h.logs.length < 20_000) h.logs.push(line);
 			},
 			onError: message => {
 				h.bridgeError = message;

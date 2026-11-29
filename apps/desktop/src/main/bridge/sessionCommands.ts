@@ -229,7 +229,8 @@ export function createSessionCommands(deps: SessionCommandsDeps) {
 	const cancelRunForTask = (task: TaskRecord, reason: string): boolean => {
 		if (!task.sessionId || !deps.isAttached(task.sessionId)) return false;
 		const streaming = task.transcript.entries.some(e => e.status === 'streaming');
-		if (!canStopSession({chrome: task.transcript.chrome, streaming, goalBusy: goalKeepsBusy(task.goalCard)})) {
+		const procActive = task.transcript.liveProcs?.some(p => p.status === 'running') === true;
+		if (!canStopSession({chrome: task.transcript.chrome, streaming, goalBusy: goalKeepsBusy(task.goalCard), procActive})) {
 			return false;
 		}
 		stageLocalCancel(task);

@@ -477,6 +477,37 @@ test('cancel without server Run id still sends CancelAssociated (V6 Stop)', () =
 	assert.equal(chromeAwaitingSettlement(controller.getActiveTask()?.transcript.chrome), true);
 });
 
+test('cancelRun works while only a background Proc occupies the session', () => {
+	const sent: BridgeCommand[] = [];
+	const controller = new SessionController({
+		clientId: 'cli',
+		send: cmd => {
+			sent.push(cmd);
+			return true;
+		},
+		createId: () => 'cid-proc-only-stop'
+	});
+	const task = controller.createTask('Proc only stop');
+	controller.acceptNewSession('sess-proc-only-stop', task.id);
+	controller.handleEvent({type: 'Attached', sessionId: 'sess-proc-only-stop', clientId: 'cli'});
+	controller.handleEvent(withSid('sess-proc-only-stop', {type: 'turn_started', turnId: 't1', text: 'x', eventSeq: 1}));
+	controller.handleEvent(
+		withSid('sess-proc-only-stop', {
+			type: 'proc_updated',
+			procId: 'p-bg-only',
+			status: 'running',
+			command: 'sleep 60'
+		} as BridgeEvent)
+	);
+	controller.handleEvent(withSid('sess-proc-only-stop', {type: 'turn_finished', turnId: 't1', success: true}));
+	assert.equal(controller.gate().runState, 'running');
+
+	assert.equal(controller.cancelRun('user_stopped'), true);
+	const cancel = sent.find(c => c.type === 'CancelAssociated');
+	assert.ok(cancel && cancel.type === 'CancelAssociated');
+	assert.equal(cancel.sessionId, 'sess-proc-only-stop');
+});
+
 test('killProc sends KillProc and clears liveProcs optimistically', () => {
 	const sent: BridgeCommand[] = [];
 	const controller = new SessionController({
