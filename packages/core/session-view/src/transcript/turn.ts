@@ -140,10 +140,23 @@ export function applyInterruptStart(
 	event: Extract<BridgeEvent, {type: 'turn_started'}>,
 	priorTurnActive: boolean
 ): TranscriptState {
+	const priorTurnId =
+		priorTurnActive
+			? (chromeRunId(state.chrome) ??
+				[...state.entries].reverse().find(e => e.role === 'assistant' && e.status === 'cancelled')
+					?.turnId)
+			: undefined;
 	const next = applyTurnStarted(state, event);
 	const clientMessageId = event.clientMessageId ?? event.turnId;
 	if (!clientMessageId) return next;
-	return {...next, pendingInterrupt: {clientMessageId, priorTurnActive}};
+	return {
+		...next,
+		pendingInterrupt: {
+			clientMessageId,
+			priorTurnActive,
+			...(priorTurnId ? {priorTurnId} : {})
+		}
+	};
 }
 
 export function applyTurnStarted(
@@ -415,7 +428,7 @@ function consumeLegacyPriorTerminal(
 	event: Extract<BridgeEvent, {type: 'turn_finished' | 'turn_cancelled'}>
 ): TranscriptState | null {
 	const pending = state.pendingInterrupt;
-	if (!pending || event.turnId) return null;
+	if (!pending) return null;
 	const openerLive = state.entries.some(
 		e => e.role === 'assistant' && e.status === 'streaming' && entryMatchesKey(e, pending.clientMessageId)
 	);
@@ -424,13 +437,19 @@ function consumeLegacyPriorTerminal(
 	const hasServerEcho = pending.serverTurnId !== undefined;
 	if (event.type === 'turn_cancelled') {
 		if (reason === 'no active turn') return clearPendingInterrupt(state);
-		// Only a pre-echo legacy cancel is safe to attribute to the replaced Turn.
-		return pending.priorTurnActive && !hasServerEcho ? clearPendingInterrupt(state) : null;
+		// A pre-echo legacy cancel belongs to the replaced Turn; a post-echo one
+		// settles the interrupt Turn through the normal cancel path.
+		return pending.priorTurnActive && !hasServerEcho ? state : null;
 	}
-	// Before echo, a busy interrupt's only terminal belongs to the replaced Turn.
-	// Idle interrupts and post-echo terminals belong to the new interrupt Turn.
-	if (pending.priorTurnActive && !hasServerEcho) return clearPendingInterrupt(state);
-	if (event.success) return null;
+	// The replaced Turn settles before the interrupt echo. Ignore its terminal but
+	// keep the correlation so the echo can still bind the optimistic opener.
+	if (pending.priorTurnActive) {
+		if (event.turnId && pending.priorTurnId && sameRunId(event.turnId, pending.priorTurnId)) {
+			return state;
+		}
+		if (!event.turnId && !hasServerEcho) return state;
+	}
+	if (event.turnId || event.success) return null;
 	return reason === 'cancelled' || reason === 'cancelled by user' || reason === 'no active turn'
 		? clearPendingInterrupt(state)
 		: null;

@@ -1,6 +1,6 @@
 import type {BridgeEvent} from '@fastllm/bridge-protocol';
 import {chromeAwaitingSettlement, chromePostRun, chromeRunId} from './runChrome.js';
-import {entryMatchesKey} from './turnIdentity.js';
+import {entryMatchesKey, sameRunId} from './turnIdentity.js';
 import {applyContextInjected} from './transcript/context.js';
 import {
 	applyChildTranscriptDelta,
@@ -131,6 +131,18 @@ function targetsSealedRun(state: TranscriptState, runKey: string): boolean {
 }
 
 export function applyBridgeEvent(state: TranscriptState, event: BridgeEvent): TranscriptState {
+	const replacedTurnId = state.pendingInterrupt?.priorTurnId;
+	if (
+		replacedTurnId &&
+		CONTENT_EVENTS.has(event.type) &&
+		'turnId' in event &&
+		typeof event.turnId === 'string' &&
+		sameRunId(event.turnId, replacedTurnId)
+	) {
+		// Held prose flushed by the replaced Turn's terminal must not paint on the
+		// interrupt's optimistic card after its own opener was cancelled.
+		return state;
+	}
 	if (
 		chromePostRun(state.chrome) &&
 		(CONTENT_EVENTS.has(event.type) || PROMPT_EVENTS.has(event.type) || STATE_EVENTS.has(event.type))

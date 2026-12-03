@@ -93,6 +93,17 @@ test('插话 interrupts a streaming turn and starts the interrupt turn (frontend
 			'interrupt turn finished'
 		);
 		assert.equal(task.queue.length, 0, 'queue drained after插话');
+		const interruptCards = task.transcript.entries.filter(
+			e => e.role === 'assistant' && e.text.includes('插话内容')
+		);
+		assert.equal(interruptCards.length, 1, 'exactly one interrupt answer card');
+		assert.equal(interruptCards[0]?.status, 'done');
+		assert.equal(interruptCards[0]?.text, 'Echo: quick override 插话内容');
+		assert.equal(
+			task.transcript.entries.some(e => e.status === 'streaming'),
+			false,
+			'no stale streaming row survives the interrupt'
+		);
 
 		const submits = sent.filter(cmd => cmd.type === 'SubmitUserMessage');
 		assert.equal(submits.length, 2, 'idle submit + busy follow-up submit');

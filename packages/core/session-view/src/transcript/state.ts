@@ -347,6 +347,8 @@ export type TranscriptState = {
 	pendingInterrupt?: {
 		clientMessageId: string;
 		priorTurnActive: boolean;
+		/** Turn being replaced, captured before the optimistic opener moves chrome. */
+		priorTurnId?: string;
 		/** Server run id once the interrupt echo has been accepted. */
 		serverTurnId?: string;
 	};
