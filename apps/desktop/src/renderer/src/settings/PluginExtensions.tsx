@@ -62,7 +62,9 @@ export function ExtensionsTab({
 		);
 	}
 
-	const visible = ext.extensions.filter(row => row.phase !== 'Uninstalled' || ext.failed?.id === row.id);
+	const visible = ext.extensions.filter(
+		row => row.phase !== 'Uninstalled' || row.enabled === false || ext.failed?.id === row.id
+	);
 	return (
 		<div className="space-y-4">
 			<div className="flex flex-wrap items-center gap-2">
@@ -140,6 +142,7 @@ function ExtensionCard({
 	const phaseLabel = t(`settings.plugins.ext.phase.${row.phase}`, {defaultValue: row.phase});
 	const hint = row.restartHint ?? (!row.hotUnload ? t('settings.plugins.ext.restartHint') : undefined);
 	const enabled = row.enabled ?? true;
+	const stopped = !enabled && row.phase === 'Uninstalled';
 	const failedRow = failed || row.phase === 'Failed';
 	const dotClass = failedRow
 		? 'bg-destructive'
@@ -183,7 +186,11 @@ function ExtensionCard({
 						/>
 					) : null}
 					<Badge variant={failedRow ? 'destructive' : 'secondary'}>
-						{failed ? t('settings.plugins.ext.phase.Failed') : phaseLabel}
+						{failed
+							? t('settings.plugins.ext.phase.Failed')
+							: stopped
+								? t('settings.plugins.ext.statusDisabled')
+								: phaseLabel}
 					</Badge>
 					{row.hotUnload ? (
 						<MonoTag>{t('settings.plugins.ext.hotUnload')}</MonoTag>

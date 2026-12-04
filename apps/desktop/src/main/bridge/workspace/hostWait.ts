@@ -59,6 +59,7 @@ export const HostWaitCommands = new Set([
 	'ExtensionHealth',
 	'InstallExtension',
 	'UninstallExtension',
+	'SetExtensionEnabled',
 	'ListMcpServers',
 	'McpServerControl',
 	'McpServerPut',

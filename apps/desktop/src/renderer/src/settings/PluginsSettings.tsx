@@ -62,7 +62,9 @@ export function PluginsSettings({engineReady}: Props) {
 
 	const totalCount = skills.skills.length;
 	const mcpCount = mcp.servers.length;
-	const extCount = ext.extensions.filter(row => row.phase !== 'Uninstalled').length;
+	const extCount = ext.extensions.filter(
+		row => row.phase !== 'Uninstalled' || row.enabled === false
+	).length;
 	const filtered = skills.skills.filter(skill => {
 		const q = filter.trim().toLowerCase();
 		if (!q) return true;

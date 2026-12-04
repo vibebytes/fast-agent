@@ -9,6 +9,10 @@ test('configurable tool commands are answered on the host lane', () => {
 	assert.equal(HostWaitCommands.has('PutConfigurableTool'), true);
 });
 
+test('extension enable is answered on the host lane', () => {
+	assert.equal(HostWaitCommands.has('SetExtensionEnabled'), true);
+});
+
 test('host_error fails pending host command waits with the engine message', async () => {
 	const hostWait = createHostWait({requestWaitMs: 100});
 	const pending = hostWait.wait(['McpConfigImport'], undefined, 5_000);
