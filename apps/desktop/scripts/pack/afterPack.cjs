@@ -14,6 +14,10 @@ exports.default = async function afterPack(context) {
 	if (!existsSync(engineCli) && !existsSync(engineBat)) {
 		throw new Error(`afterPack: missing packaged engine at ${resources}/engine/bin/fast-cli`);
 	}
+	// electron-builder copies staging/pack/engine as-is. Rewrite its launcher here so
+	// every desktop pack gets the OOME flags, including a pack that never re-runs sbt dist.
+	const patchEngine = path.resolve(__dirname, '../../../../scripts/patch-engine-java.sh');
+	execFileSync('bash', [patchEngine, path.join(resources, 'engine')], {stdio: 'inherit'});
 	if (!existsSync(path.join(resources, 'tui', 'dist', 'main.js'))) {
 		throw new Error(`afterPack: missing packaged tui at ${resources}/tui/dist/main.js`);
 	}
