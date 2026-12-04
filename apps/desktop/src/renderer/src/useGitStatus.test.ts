@@ -1,0 +1,92 @@
+import assert from 'node:assert/strict';
+import test, {type TestContext} from 'node:test';
+import {JSDOM} from 'jsdom';
+import React, {act} from 'react';
+import type {GitStatus} from '@fast-ide/session-view';
+
+type ProbeProps = {projectPath: string | null; refreshKey: string};
+
+/**
+ * The Changes panel is fed by a 12s poll plus focus and code-change triggers. Every reply is a fresh
+ * object off IPC, so an unchanged working tree must not reach React state — otherwise the whole
+ * App -> RightWorkbench -> ChangesPane tree re-renders thousands of file rows per poll.
+ */
+async function setup(t: TestContext, reply: () => GitStatus) {
+	const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', {
+		url: 'http://localhost/'
+	});
+	const g = globalThis as Record<string, unknown>;
+	g.window = dom.window;
+	g.document = dom.window.document;
+	Object.defineProperty(g, 'navigator', {value: dom.window.navigator, configurable: true});
+	g.IS_REACT_ACT_ENVIRONMENT = true;
+	let calls = 0;
+	(dom.window as unknown as Record<string, unknown>).fastIde = {
+		gitStatus: async () => {
+			calls += 1;
+			return reply();
+		}
+	};
+
+	const {createRoot} = await import('react-dom/client');
+	const {useGitStatus} = await import('./useGitStatus');
+	const seen: Array<GitStatus | null> = [];
+	const Probe = (props: ProbeProps) => {
+		const {gitStatus} = useGitStatus(props.projectPath, props.refreshKey);
+		seen.push(gitStatus);
+		return null;
+	};
+	const container = dom.window.document.getElementById('root')!;
+	const root = createRoot(container);
+	t.after(() => {
+		act(() => root.unmount());
+		dom.window.close();
+	});
+	const settle = () =>
+		act(async () => {
+			await new Promise(resolve => setTimeout(resolve, 20));
+		});
+	const mount = (refreshKey: string) =>
+		act(async () => {
+			root.render(React.createElement(Probe, {projectPath: '/ws', refreshKey}));
+		});
+	return {mount, seen, calls: () => calls, settle};
+}
+
+const snapshot = (branch: string): GitStatus => ({
+	branch,
+	dirty: true,
+	files: [{path: 'a.txt', kind: 'modified'}],
+	repos: [{path: '', name: 'project', branch, files: [{path: 'a.txt', kind: 'modified'}]}]
+});
+
+test('an unchanged snapshot does not reach React state', async t => {
+	const {mount, seen, calls, settle} = await setup(t, () => snapshot('main'));
+	await mount('');
+	await settle();
+	const boot = seen.at(-1);
+	assert.ok(boot, 'boot poll should deliver a snapshot');
+	assert.equal(calls(), 1);
+
+	await mount('b');
+	const afterRerender = seen.length;
+	await settle();
+
+	assert.equal(calls(), 2, 'code-change trigger must re-ask the main process');
+	assert.equal(seen.length, afterRerender, 'identical snapshot must not re-render');
+	assert.equal(seen.at(-1), boot, 'snapshot identity stays stable');
+});
+
+test('a changed working tree replaces the snapshot', async t => {
+	let branch = 'main';
+	const {mount, seen, settle} = await setup(t, () => snapshot(branch));
+	await mount('');
+	await settle();
+	assert.equal(seen.at(-1)?.branch, 'main');
+
+	branch = 'feature';
+	await mount('b');
+	await settle();
+
+	assert.equal(seen.at(-1)?.branch, 'feature');
+});

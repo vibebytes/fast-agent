@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useState} from 'react';
+import {useCallback, useEffect, useRef, useState} from 'react';
 import type {GitStatus} from '@fast-ide/session-view';
 
 /**
@@ -11,16 +11,25 @@ export function useGitStatus(
 	codeChangesRefreshKey: string
 ): {gitStatus: GitStatus | null; refreshGitForce: () => void} {
 	const [gitStatus, setGitStatus] = useState<GitStatus | null>(null);
+	// Every reply is a fresh object off IPC; keeping the old one when the payload
+	// is byte-identical stops the whole workbench re-rendering thousands of rows
+	// on each poll (a warm poll of a 1k-file repo tree used to paint for ~100ms).
+	const lastReply = useRef<{projectPath: string | null; body: string} | null>(null);
 
 	const refreshGit = useCallback(
 		async (opts?: {force?: boolean}) => {
 			if (!projectPath) {
+				lastReply.current = null;
 				setGitStatus(null);
 				return;
 			}
 			if (typeof window.fastIde.gitStatus !== 'function') return;
 			// Fire-and-forget vs tree: never await from FilesPane mount path.
 			const next = await window.fastIde.gitStatus(opts?.force);
+			const body = JSON.stringify(next ?? null);
+			const last = lastReply.current;
+			if (last?.projectPath === projectPath && last.body === body) return;
+			lastReply.current = {projectPath, body};
 			setGitStatus(next);
 		},
 		[projectPath]
