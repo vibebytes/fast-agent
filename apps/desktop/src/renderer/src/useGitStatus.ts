@@ -28,7 +28,9 @@ export function useGitStatus(
 			const next = await window.fastIde.gitStatus(opts?.force);
 			const body = JSON.stringify(next ?? null);
 			const last = lastReply.current;
-			if (last?.projectPath === projectPath && last.body === body) return;
+			// A forced refresh is a user gesture: it must reach React even when the bytes match, or
+			// the button looks dead on a clean tree.
+			if (last?.projectPath === projectPath && last.body === body && !opts?.force) return;
 			lastReply.current = {projectPath, body};
 			setGitStatus(next);
 		},

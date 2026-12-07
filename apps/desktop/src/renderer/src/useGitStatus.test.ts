@@ -21,9 +21,11 @@ async function setup(t: TestContext, reply: () => GitStatus) {
 	Object.defineProperty(g, 'navigator', {value: dom.window.navigator, configurable: true});
 	g.IS_REACT_ACT_ENVIRONMENT = true;
 	let calls = 0;
+	const forced: boolean[] = [];
 	(dom.window as unknown as Record<string, unknown>).fastIde = {
-		gitStatus: async () => {
+		gitStatus: async (force?: boolean) => {
 			calls += 1;
+			forced.push(force === true);
 			return reply();
 		}
 	};
@@ -31,8 +33,10 @@ async function setup(t: TestContext, reply: () => GitStatus) {
 	const {createRoot} = await import('react-dom/client');
 	const {useGitStatus} = await import('./useGitStatus');
 	const seen: Array<GitStatus | null> = [];
+	let refreshForce: (() => void) | null = null;
 	const Probe = (props: ProbeProps) => {
-		const {gitStatus} = useGitStatus(props.projectPath, props.refreshKey);
+		const {gitStatus, refreshGitForce} = useGitStatus(props.projectPath, props.refreshKey);
+		refreshForce = refreshGitForce;
 		seen.push(gitStatus);
 		return null;
 	};
@@ -50,7 +54,14 @@ async function setup(t: TestContext, reply: () => GitStatus) {
 		act(async () => {
 			root.render(React.createElement(Probe, {projectPath: '/ws', refreshKey}));
 		});
-	return {mount, seen, calls: () => calls, settle};
+	return {
+		mount,
+		seen,
+		calls: () => calls,
+		forced: () => forced,
+		refresh: () => refreshForce?.(),
+		settle
+	};
 }
 
 const snapshot = (branch: string): GitStatus => ({
@@ -116,4 +127,19 @@ test('becoming visible refreshes immediately instead of waiting for the poll', a
 	doc.dispatchEvent(new win.Event('visibilitychange'));
 	await settle();
 	assert.equal(calls(), afterBoot + 1, 'regaining visibility must refresh right away');
+});
+
+test('pressing refresh forces a probe and reaches React state even when nothing changed', async t => {
+	const {mount, seen, forced, refresh, settle} = await setup(t, () => snapshot('main'));
+	await mount('');
+	await settle();
+	const before = seen.length;
+
+	await act(async () => {
+		refresh();
+		await new Promise(resolve => setTimeout(resolve, 20));
+	});
+
+	assert.equal(forced().at(-1), true, 'refresh must ask the main process for a forced probe');
+	assert.equal(seen.length, before + 1, 'refresh must reach React state even when the bytes match');
 });

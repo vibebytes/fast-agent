@@ -65,6 +65,7 @@ export type WorkspaceCheckout = {
 	) => Promise<DeleteWorkspaceFileResult>;
 	createWorkspaceDir: (relativePath: string) => Promise<CreateWorkspaceDirResult>;
 	gitWorkspaceStatus: (force?: boolean) => Promise<GitStatus | null>;
+	invalidateGitStatus: () => void;
 	gitWorkspaceFileDiff: (repoPath: string, relativePath: string, includeHunks?: boolean) => Promise<GitFileDiffResult>;
 	listHostDir: (dirPath?: string) => Promise<HostDirResult>;
 	createHostDir: (parent: string, name: string) => Promise<HostDirCreateResult>;
@@ -125,10 +126,15 @@ export function createCheckout(lane: CheckoutLane): WorkspaceCheckout {
 		return keep;
 	};
 
-	const probeGit = async (workspaceId: string, key: string, gen: number): Promise<GitStatus | null> => {
+	const probeGit = async (
+		workspaceId: string,
+		key: string,
+		gen: number,
+		force: boolean
+	): Promise<GitStatus | null> => {
 		const requestId = randomUUID();
 		const {token, promise} = lane.waitRequest(requestId);
-		if (!lane.send({type: 'GitWorkspaceStatus', requestId, workspaceId})) {
+		if (!lane.send({type: 'GitWorkspaceStatus', requestId, workspaceId, ...(force ? {force: true} : {})})) {
 			lane.cancel(token);
 			return gitSoftKeep(key, gen);
 		}
@@ -369,13 +375,20 @@ export function createCheckout(lane: CheckoutLane): WorkspaceCheckout {
 			}
 			const gen = (gitGen.get(key) ?? 0) + 1;
 			gitGen.set(key, gen);
-			const probe = probeGit(ws.id, key, gen);
+			const probe = probeGit(ws.id, key, gen, force === true);
 			gitInFlight.set(key, probe);
 			try {
 				return await probe;
 			} finally {
 				if (gitInFlight.get(key) === probe) gitInFlight.delete(key);
 			}
+		},
+		invalidateGitStatus() {
+			// Bump every generation so a probe that is already in flight cannot write its pre-change
+			// result back over the cache the next poll is about to refill.
+			for (const key of gitGen.keys()) gitGen.set(key, (gitGen.get(key) ?? 0) + 1);
+			gitFresh.clear();
+			gitNotUntil.clear();
 		},
 		async gitWorkspaceFileDiff(repoPath, relativePath, includeHunks) {
 			const ws = workspaceIdOr(msg => ({ok: false as const, error: msg}));

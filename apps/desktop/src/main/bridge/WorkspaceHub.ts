@@ -218,6 +218,7 @@ export class WorkspaceHub {
 	private readonly mcp: WorkspaceMcp;
 	private readonly review: WorkspaceReview;
 	private readonly checkout: WorkspaceCheckout;
+	private gitKickAt = 0;
 	private readonly composerHeal: ComposerHeal;
 	private readonly adopt: WorkspaceAdopt;
 	private readonly engine: WorkspaceEngine;
@@ -991,6 +992,14 @@ export class WorkspaceHub {
 	async gitWorkspaceStatus(force?: boolean) {
 		return this.checkout.gitWorkspaceStatus(force);
 	}
+	/** A working-tree write makes the cached snapshot wrong; refetch once per burst, off the poll. */
+	invalidateGitStatus(): void {
+		this.checkout.invalidateGitStatus();
+		const now = Date.now();
+		if (now - this.gitKickAt < 3_000) return;
+		this.gitKickAt = now;
+		void this.checkout.gitWorkspaceStatus(true).catch(() => {});
+	}
 	async gitWorkspaceFileDiff(repoPath: string, relativePath: string, includeHunks?: boolean): Promise<GitFileDiffResult> {
 		return this.checkout.gitWorkspaceFileDiff(repoPath, relativePath, includeHunks);
 	}
@@ -1161,6 +1170,7 @@ export class WorkspaceHub {
 			'pathHash' in event && typeof event.pathHash === 'string' ? event.pathHash : undefined;
 		const project = this.projectForHash(pathHash);
 		if (project) handlers.onEvent(project.id, event);
+		if (event.type === 'workspace_file_changed') this.invalidateGitStatus();
 		return true;
 	}
 

@@ -307,6 +307,8 @@ export type CheckoutCommand =
 			requestId: string;
 			workspaceId: string;
 			tenantId?: string;
+			/** Human refresh: skip the engine-side per-root snapshot memo. */
+			force?: boolean;
 	  }
 	/** Working-tree vs HEAD diff for one file in a discovered repository. */
 	| {
@@ -465,7 +467,8 @@ export const checkoutCommandSchemas = [
 		type: z.literal('GitWorkspaceStatus'),
 		requestId: z.string(),
 		workspaceId: z.string(),
-		tenantId: z.string().optional()
+		tenantId: z.string().optional(),
+		force: z.boolean().optional()
 	}),
 	z.object({
 		type: z.literal('GetGitWorkspaceFileDiff'),

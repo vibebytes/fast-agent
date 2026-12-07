@@ -249,6 +249,31 @@ test('maps repository snapshots and requests a working-tree file diff', async ()
 	hub.closeAll();
 });
 
+test('a working-tree change invalidates the cache and refetches in the background', async () => {
+	const {hub, commands} = await hubWithGit({mode: 'ready'});
+	const sent = () => commands.filter(c => c.type === 'GitWorkspaceStatus').length;
+
+	await hub.gitWorkspaceStatus();
+	const warm = sent();
+	await hub.gitWorkspaceStatus();
+	assert.equal(sent(), warm, 'a warm cache must not re-probe');
+
+	hub.invalidateGitStatus();
+	await new Promise(r => setTimeout(r, 50));
+	assert.ok(sent() > warm, 'invalidating must refetch without waiting for the next poll');
+
+	const afterKick = sent();
+	await hub.gitWorkspaceStatus();
+	assert.equal(sent(), afterKick, 'the background refetch feeds the next poll');
+
+	hub.invalidateGitStatus();
+	hub.invalidateGitStatus();
+	await new Promise(r => setTimeout(r, 50));
+	assert.equal(sent(), afterKick, 'bursts of file changes must not each spend a scan');
+
+	hub.closeAll();
+});
+
 test('available:false arms not-git TTL; soft error keeps last good', async () => {
 	const {hub, commands} = await hubWithGit({mode: 'not-git'});
 
