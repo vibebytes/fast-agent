@@ -45,11 +45,20 @@ export function useGitStatus(
 		const boot = window.setTimeout(() => void refreshGit(), 0);
 		const timer = window.setInterval(() => void refreshGit(), 12_000);
 		const onFocus = () => void refreshGit();
+		// A hidden/occluded window has its 12s timer throttled to about a minute by Chromium, so
+		// coming back must probe at once instead of showing whatever the tree looked like before.
+		const onVisibility = () => {
+			if (document.visibilityState === 'visible') void refreshGit();
+		};
 		window.addEventListener('focus', onFocus);
+		window.addEventListener('pageshow', onFocus);
+		document.addEventListener('visibilitychange', onVisibility);
 		return () => {
 			window.clearTimeout(boot);
 			window.clearInterval(timer);
 			window.removeEventListener('focus', onFocus);
+			window.removeEventListener('pageshow', onFocus);
+			document.removeEventListener('visibilitychange', onVisibility);
 		};
 	}, [refreshGit, projectPath]);
 

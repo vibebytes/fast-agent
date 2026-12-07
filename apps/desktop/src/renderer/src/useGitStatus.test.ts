@@ -90,3 +90,30 @@ test('a changed working tree replaces the snapshot', async t => {
 
 	assert.equal(seen.at(-1)?.branch, 'feature');
 });
+
+test('becoming visible refreshes immediately instead of waiting for the poll', async t => {
+	const {mount, calls, settle} = await setup(t, () => snapshot('main'));
+	await mount('');
+	await settle();
+	const afterBoot = calls();
+	assert.equal(afterBoot, 1);
+
+	const doc = (globalThis as unknown as {document: Document}).document;
+	const win = (globalThis as unknown as {window: {Event: typeof Event}}).window;
+	let direct = 0;
+	doc.addEventListener('visibilitychange', () => {
+		direct += 1;
+	});
+	let visibility: 'hidden' | 'visible' = 'hidden';
+	Object.defineProperty(doc, 'visibilityState', {get: () => visibility, configurable: true});
+	doc.dispatchEvent(new win.Event('visibilitychange'));
+	await settle();
+	assert.equal(direct, 1, 'a directly registered listener must see the event');
+	assert.equal(calls(), afterBoot, 'a hidden window must not spend a scan');
+
+	visibility = 'visible';
+	assert.equal(doc.visibilityState, 'visible', 'the test must really flip visibility');
+	doc.dispatchEvent(new win.Event('visibilitychange'));
+	await settle();
+	assert.equal(calls(), afterBoot + 1, 'regaining visibility must refresh right away');
+});
