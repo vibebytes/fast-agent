@@ -556,6 +556,40 @@ test('SessionController keeps model and sampling strictly isolated per parallel 
 	}
 });
 
+test('model command_result error is painted into the owning task, not swallowed', () => {
+	const controller = new SessionController({
+		clientId: 'cli',
+		send: () => true
+	});
+	const task = controller.createTask('T');
+	controller.acceptNewSession('sess', task.id);
+	controller.handleEvent({type: 'Attached', sessionId: 'sess', clientId: 'cli'});
+	controller.applyProviderCatalog([
+		{
+			id: 'openrouter/gemini-4-arogen',
+			display: 'Gemini 4 Arogen',
+			aliases: ['gemini-4-arogen'],
+			current: false
+		}
+	]);
+	controller.handleEvent({
+		type: 'command_result',
+		sessionId: 'sess',
+		name: 'model',
+		message: 'Unknown model: openrouter/moonshotai/kimi-k3.1-pro\nUse /model to list available models.',
+		status: 'error'
+	});
+	const active = controller.getActiveTask();
+	assert.ok(active);
+	const painted = active.transcript.entries.filter(e => e.status === 'error');
+	assert.equal(
+		painted.length,
+		1,
+		'engine /model rejection must reach the user instead of being swallowed'
+	);
+	assert.ok(painted[0].text.includes('Unknown model'));
+});
+
 test('setEngineKind with expectedTaskId targeting non-active session does not mutate active session engineKind', () => {
 	const sent: BridgeCommand[] = [];
 	const controller = new SessionController({

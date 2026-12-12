@@ -322,10 +322,11 @@ export function createSessionEventHost(deps: SessionEventHostDeps) {
 				event.message.includes('Unknown command:') ||
 				event.message.includes('No active session') ||
 				event.message.includes('Failed to persist skill_view') ||
-				// Skill names are Bridge command names; host help/clear/model handled above.
+				// Skill names are Bridge command names; host help/clear handled above.
+				// `model` errors (engine rejected the picked id) must paint too.
 				(typeof event.name === 'string' &&
 					event.name.length > 0 &&
-					!['skills', 'model', 'debug', 'sessions', 'history'].includes(event.name)))
+					!['skills', 'debug', 'sessions', 'history'].includes(event.name)))
 		) {
 			const eventSession =
 				'sessionId' in event && typeof event.sessionId === 'string' ? event.sessionId : undefined;

@@ -74,13 +74,19 @@ export function createSessionModelSettings(deps: SessionModelSettingsDeps) {
 		catalog.syncFromTask(task);
 	}
 
-	/** command_result name=model: Hub ListProviders path wins; bare engine dump only when awaiting. */
+	/** command_result name=model: Hub ListProviders path wins; bare engine dump only when awaiting.
+	 *  An error result (e.g. engine rejected an unknown model id) must not be swallowed —
+	 *  return false so the slash-failure painter surfaces it to the user. */
 	function modelCommandResult(event: Extract<BridgeEvent, {type: 'command_result'}>): boolean {
+		if (event.status === 'error') {
+			catalog.clearAwaitingModelList();
+			return false;
+		}
 		if (catalog.catalogFromProviders) {
 			catalog.clearAwaitingModelList();
 			return true;
 		}
-		if (catalog.awaitingModelList && event.status !== 'error') {
+		if (catalog.awaitingModelList) {
 			const current = catalog.takeEngineModelList(parseModelCatalog(event.message));
 			if (current) {
 				// Prefer catalog display over alias placeholders ("default" / "Default").
