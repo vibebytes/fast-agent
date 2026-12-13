@@ -12,7 +12,11 @@ import {
 	freeOp,
 	imageInputOp,
 	parseContextWindow,
+	parseRouting,
 	promptCacheKeyOp,
+	routingPrefill,
+	routingSubmitValue,
+	isOpenRouter,
 	searchAddOps,
 	temperatureOp,
 	visibilityOp
@@ -434,4 +438,79 @@ test('add without promptCacheKey omits the field', () => {
 		capabilities: []
 	});
 	assert.equal('promptCacheKey' in add, false);
+});
+
+test('isOpenRouter matches baseUrl or provider id', () => {
+	assert.equal(isOpenRouter('https://openrouter.ai/api/v1', undefined), true);
+	assert.equal(isOpenRouter('https://api.example.com/v1', 'OpenRouter'), true);
+	assert.equal(isOpenRouter('https://api.example.com/v1', 'openai'), false);
+	assert.equal(isOpenRouter(undefined, undefined), false);
+});
+
+test('parseRouting normalizes sorts, pin vendors, and explicit default', () => {
+	assert.equal(parseRouting('Price'), 'price');
+	assert.equal(parseRouting(' THROUGHPUT '), 'throughput');
+	assert.equal(parseRouting('pin: Anthropic '), 'pin:Anthropic');
+	assert.equal(parseRouting('Pin:Google'), 'pin:Google');
+	assert.equal(parseRouting('Default'), 'default');
+	assert.equal(parseRouting(' default '), 'default');
+	assert.equal(parseRouting(''), null);
+	assert.equal(parseRouting('fastest'), null);
+	assert.equal(parseRouting('pin:'), null);
+	assert.equal(parseRouting('pin:  '), null);
+});
+
+test('routingPrefill is case-insensitive and maps unknown to default', () => {
+	assert.deepEqual(routingPrefill(undefined), {mode: 'default', vendor: ''});
+	assert.deepEqual(routingPrefill(''), {mode: 'default', vendor: ''});
+	assert.deepEqual(routingPrefill('Price'), {mode: 'price', vendor: ''});
+	assert.deepEqual(routingPrefill('THROUGHPUT'), {mode: 'throughput', vendor: ''});
+	assert.deepEqual(routingPrefill('pin:Anthropic'), {mode: 'pin', vendor: 'Anthropic'});
+	assert.deepEqual(routingPrefill('PIN: Google '), {mode: 'pin', vendor: 'Google'});
+	assert.deepEqual(routingPrefill('default'), {mode: 'default', vendor: ''});
+	assert.deepEqual(routingPrefill('fastest'), {mode: 'default', vendor: ''});
+});
+
+test('routingSubmitValue sends only when the user changed the routing', () => {
+	assert.equal(routingSubmitValue('price', '', 'pin:Anthropic'), 'price');
+	assert.equal(routingSubmitValue('pin', 'Anthropic', 'pin:Anthropic'), undefined);
+	assert.equal(routingSubmitValue('pin', 'Google', 'pin:Anthropic'), 'pin:Google');
+	assert.equal(routingSubmitValue('default', '', 'price'), 'default');
+	assert.equal(routingSubmitValue('default', '', undefined), undefined);
+	assert.equal(routingSubmitValue('default', '', 'fastest'), undefined);
+	assert.equal(routingSubmitValue('pin', '', 'price'), undefined);
+	assert.equal(routingSubmitValue('price', '', 'Price'), undefined);
+});
+
+test('applyModelPatch applies routing set and clear optimistically', () => {
+	const list: P[] = [mkProvider([{modelId: 'm1', enabled: true, source: 'catalog'}])];
+	const set = applyModelPatch(list, 'p1', [{op: 'enable', modelId: 'm1', routing: 'pin:Anthropic'}]);
+	assert.ok(set);
+	assert.equal(set[0].models![0].routing, 'pin:Anthropic');
+	const clear = applyModelPatch(set, 'p1', [{op: 'enable', modelId: 'm1', routing: null}]);
+	assert.ok(clear);
+	assert.equal('routing' in clear[0].models![0], false);
+	const untouched = applyModelPatch(clear, 'p1', [visibilityOp('m1', false)]);
+	assert.equal('routing' in untouched![0].models![0], false);
+});
+
+test('add op carries routing onto the manual row', () => {
+	const add = addModelOp({
+		modelId: 'm', displayName: 'M', supportsThinking: false, supportedEfforts: [], supportsImage: false,
+		capabilities: [], routing: 'throughput'
+	});
+	assert.equal(add.routing, 'throughput');
+	const added = applyModelPatch([mkProvider([])], 'p1', [add]);
+	assert.equal(added![0].models![0].routing, 'throughput');
+});
+
+test('editModelOps carries routing into the enable op (null clears)', () => {
+	const base = {
+		modelId: 'm', displayName: 'M', supportsThinking: false, supportedEfforts: [], supportsImage: false,
+		capabilities: [] as readonly string[], free: false, promptCacheKey: true
+	};
+	const keep = editModelOps({...base, routing: 'price'});
+	assert.equal(keep[1].routing, 'price');
+	const clear = editModelOps({...base, routing: null});
+	assert.equal(clear[1].routing, null);
 });

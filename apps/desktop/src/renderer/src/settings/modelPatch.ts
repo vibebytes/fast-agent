@@ -6,6 +6,7 @@ export type PatchModelRow = {
 	contextWindow?: number;
 	temperature?: number;
 	promptCacheKey?: boolean;
+	routing?: string;
 	[k: string]: unknown;
 };
 
@@ -24,6 +25,8 @@ export type ModelPatchOp = {
 	contextWindow?: number;
 	temperature?: number | null;
 	promptCacheKey?: boolean;
+	/** OpenRouter provider routing: `'price' | 'throughput' | 'pin:<Vendor>'`; null clears. */
+	routing?: string | null;
 };
 
 /** Only `api.openai.com` and `openrouter.ai` enable `prompt_cache_key` by default; all other vendors default to false. */
@@ -35,8 +38,51 @@ export function defaultPromptCacheKey(baseUrl?: string | null, providerId?: stri
 	return false;
 }
 
+/** OpenRouter exposes per-upstream provider routing; other vendors ignore the field. */
+export function isOpenRouter(baseUrl?: string | null, providerId?: string | null): boolean {
+	const url = (baseUrl ?? '').trim().toLowerCase();
+	const id = (providerId ?? '').trim().toLowerCase();
+	return url.includes('openrouter.ai') || id === 'openrouter';
+}
+
 export function promptCacheKeyOp(modelId: string, promptCacheKey: boolean): ModelPatchOp {
 	return {op: 'enable', modelId, promptCacheKey};
+}
+
+/** Normalizes a routing value: `'default' | 'price' | 'throughput' | 'pin:<Vendor>'`; empty/unknown → null. */
+export function parseRouting(raw: string): string | null {
+	const s = raw.trim();
+	if (!s) return null;
+	if (/^default$/i.test(s)) return 'default';
+	if (/^price$/i.test(s)) return 'price';
+	if (/^throughput$/i.test(s)) return 'throughput';
+	if (/^pin:/i.test(s)) {
+		const vendor = s.slice(4).trim();
+		return vendor ? `pin:${vendor}` : null;
+	}
+	return null;
+}
+
+export type RoutingMode = 'default' | 'price' | 'throughput' | 'pin';
+
+/** Case-insensitive prefill from a stored routing value; unknown/absent → default. */
+export function routingPrefill(raw: string | undefined): {mode: RoutingMode; vendor: string} {
+	const v = parseRouting(raw ?? '');
+	if (v === 'price' || v === 'throughput') return {mode: v, vendor: ''};
+	if (v?.startsWith('pin:')) return {mode: 'pin', vendor: v.slice(4)};
+	return {mode: 'default', vendor: ''};
+}
+
+/** `undefined` = untouched (omit from the patch); a value = set (explicit `default` clears). */
+export function routingSubmitValue(
+	mode: RoutingMode,
+	vendor: string,
+	initial: string | undefined
+): string | undefined {
+	const value = parseRouting(mode === 'default' ? 'default' : mode === 'pin' ? `pin:${vendor}` : mode);
+	if (value === null) return undefined;
+	const initialNorm = parseRouting(initial ?? '') ?? 'default';
+	return value === initialNorm ? undefined : value;
 }
 
 /** Parses `128000`, `128k`, `1m` / `1.5M` into tokens; `''` → `0` (clear); anything else → `null`. */
@@ -99,6 +145,7 @@ export function addModelOp(input: {
 	contextWindow?: number;
 	temperature?: number;
 	promptCacheKey?: boolean;
+	routing?: string | null;
 }): ModelPatchOp {
 	return {
 		op: 'add',
@@ -115,6 +162,7 @@ export function addModelOp(input: {
 		...(input.contextWindow && input.contextWindow > 0 ? {contextWindow: input.contextWindow} : {}),
 		...(input.temperature !== undefined ? {temperature: input.temperature} : {}),
 		...(typeof input.promptCacheKey === 'boolean' ? {promptCacheKey: input.promptCacheKey} : {}),
+		...(input.routing ? {routing: input.routing} : {}),
 		enabled: true
 	};
 }
@@ -135,6 +183,7 @@ export function addModelOps(input: {
 	contextWindow?: number;
 	temperature?: number;
 	promptCacheKey?: boolean;
+	routing?: string | null;
 }): ModelPatchOp[] {
 	const add = addModelOp(input);
 	return input.free === true ? [add, freeOp(input.modelId, true)] : [add];
@@ -153,6 +202,8 @@ export function editModelOps(
 		contextWindow?: number;
 		temperature?: number;
 		promptCacheKey: boolean;
+		/** `null` clears routing; a normalized string sets it. */
+		routing?: string | null;
 	},
 	current: {free?: boolean} = {},
 	defaultFree = false
@@ -171,7 +222,8 @@ export function editModelOps(
 			capabilities: orderedCapabilities(input.capabilities),
 			contextWindow: input.contextWindow ?? 0,
 			temperature: input.temperature ?? null,
-			promptCacheKey: input.promptCacheKey
+			promptCacheKey: input.promptCacheKey,
+			...(input.routing !== undefined ? {routing: input.routing} : {})
 		}
 	];
 	const previousFree = current.free ?? defaultFree;
@@ -237,7 +289,8 @@ export function applyModelPatch<P extends ProviderLike>(
 				op.capabilities !== undefined ||
 				op.contextWindow !== undefined ||
 				op.temperature !== undefined ||
-				typeof op.promptCacheKey === 'boolean';
+				typeof op.promptCacheKey === 'boolean' ||
+				op.routing !== undefined;
 			if (mi >= 0 && hasPatch) {
 				const cur = models[mi]!;
 				const next: PatchModelRow = {
@@ -250,6 +303,10 @@ export function applyModelPatch<P extends ProviderLike>(
 					...(op.capabilities !== undefined ? {capabilities: [...op.capabilities]} : {}),
 					...(typeof op.promptCacheKey === 'boolean' ? {promptCacheKey: op.promptCacheKey} : {})
 				};
+				if (op.routing !== undefined) {
+					if (op.routing) next.routing = op.routing;
+					else delete next.routing;
+				}
 				if (op.supportsThinking === false) {
 					next.supportedEfforts = [];
 					delete next.defaultEffort;
@@ -286,6 +343,7 @@ export function applyModelPatch<P extends ProviderLike>(
 					...(op.contextWindow && op.contextWindow > 0 ? {contextWindow: op.contextWindow} : {}),
 					...(typeof op.temperature === 'number' ? {temperature: op.temperature} : {}),
 					...(typeof op.promptCacheKey === 'boolean' ? {promptCacheKey: op.promptCacheKey} : {}),
+					...(op.routing ? {routing: op.routing} : {}),
 					enabled: op.enabled ?? true,
 					source: 'manual'
 				});

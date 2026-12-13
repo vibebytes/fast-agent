@@ -1,7 +1,7 @@
 import {useState} from 'react';
 import {useTranslation} from 'react-i18next';
-import {BrainCircuit, Check, Image as ImageIcon, Sparkles, Zap} from 'lucide-react';
-import {OUTPUT_CAPABILITIES, orderedCapabilities, parseContextWindow, parseTemperature} from './modelPatch';
+import {BrainCircuit, Check, Image as ImageIcon, Route, Sparkles, Zap} from 'lucide-react';
+import {OUTPUT_CAPABILITIES, orderedCapabilities, parseContextWindow, parseTemperature, routingPrefill, routingSubmitValue, type RoutingMode} from './modelPatch';
 import {Input} from '@fast-ide/ui/components/input';
 import {Switch} from '@fast-ide/ui/components/switch';
 import {cn} from '@fast-ide/ui/lib/utils';
@@ -22,6 +22,7 @@ export function AddModelDialog({
 	model,
 	defaultFree,
 	defaultPromptCacheKey,
+	openRouter,
 	onOpenChange,
 	onSubmit
 }: {
@@ -30,6 +31,7 @@ export function AddModelDialog({
 	model?: SeedModel;
 	defaultFree?: boolean;
 	defaultPromptCacheKey?: boolean;
+	openRouter?: boolean;
 	onOpenChange: (open: boolean) => void;
 	onSubmit: (input: {
 		modelId: string;
@@ -43,6 +45,7 @@ export function AddModelDialog({
 		contextWindow?: number;
 		temperature?: number;
 		promptCacheKey: boolean;
+		routing?: string | null;
 	}) => Promise<boolean>;
 }) {
 	const {t} = useTranslation();
@@ -70,6 +73,12 @@ export function AddModelDialog({
 		typeof model?.temperature === 'number' ? String(model.temperature) : ''
 	);
 	const temperature = parseTemperature(temperatureText);
+	const initialRouting = model?.routing;
+	const prefill = routingPrefill(initialRouting);
+	const [routingMode, setRoutingMode] = useState<RoutingMode>(prefill.mode);
+	const [pinVendor, setPinVendor] = useState(prefill.vendor);
+	const routingValue = routingSubmitValue(routingMode, pinVendor, initialRouting);
+	const pinInvalid = routingMode === 'pin' && pinVendor.trim() === '';
 
 	const onModelIdChange = (val: string) => {
 		setModelId(val);
@@ -338,6 +347,72 @@ export function AddModelDialog({
 						) : null}
 					</div>
 
+					{openRouter && (
+						<div className="rounded-xl border border-border/70 bg-muted/25 dark:bg-muted/15 p-3.5 space-y-2.5">
+							<div className="flex items-center gap-2.5 min-w-0">
+								<div className="size-7 rounded-lg bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0 border border-sky-500/20">
+									<Route className="size-4 stroke-[2.2]" />
+								</div>
+								<div className="min-w-0">
+									<div className="text-xs font-semibold text-foreground">
+										{t('settings.models.routing')}
+									</div>
+									<div className="text-[10.5px] text-muted-foreground truncate">
+										{t('settings.models.routingDesc')}
+									</div>
+								</div>
+							</div>
+							<div className="flex flex-wrap gap-1.5">
+								{(['default', 'price', 'throughput', 'pin'] as const).map(mode => {
+									const checked = routingMode === mode;
+									const labels: Record<string, string> = {
+										default: t('settings.models.routingDefault'),
+										price: t('settings.models.routingPrice'),
+										throughput: t('settings.models.routingThroughput'),
+										pin: t('settings.models.routingPin')
+									};
+									return (
+										<button
+											key={mode}
+											type="button"
+											onClick={() => setRoutingMode(mode)}
+											className={cn(
+												'h-6 px-2.5 rounded-lg text-[11px] font-medium transition-all cursor-pointer border flex items-center gap-1',
+												checked
+													? 'bg-primary/15 text-primary border-primary/30 font-semibold shadow-2xs'
+													: 'bg-background/80 text-muted-foreground border-border/60 hover:text-foreground hover:bg-muted/60'
+											)}
+										>
+											{checked && <Check className="size-3 stroke-[2.5]" />}
+											<span>{labels[mode]}</span>
+										</button>
+									);
+								})}
+							</div>
+							{routingMode === 'pin' && (
+								<div className="space-y-1.5 pt-1 animate-in fade-in-50 duration-150">
+									<Input
+										value={pinVendor}
+										onChange={e => setPinVendor(e.target.value)}
+										placeholder={t('settings.models.routingPinPlaceholder')}
+										aria-invalid={pinInvalid}
+										className="text-xs font-mono"
+									/>
+									<span
+										className={cn(
+											'block text-[10.5px]',
+											pinInvalid ? 'text-destructive' : 'text-amber-600 dark:text-amber-400'
+										)}
+									>
+										{pinInvalid
+											? t('settings.models.routingPinInvalid')
+											: t('settings.models.routingPinWarn')}
+									</span>
+								</div>
+							)}
+						</div>
+					)}
+
 					<div className="rounded-xl border border-border/70 bg-muted/25 dark:bg-muted/15 p-3.5 space-y-2">
 						<div className="text-xs font-semibold text-foreground">{t('settings.models.outputCapabilities')}</div>
 						<div className="flex flex-wrap gap-1.5">
@@ -372,7 +447,13 @@ export function AddModelDialog({
 						{t('shell.common.cancel')}
 					</SettingsButton>
 					<SettingsButton
-						disabled={saving || !modelId.trim() || contextWindow === null || temperature === null}
+						disabled={
+							saving ||
+							!modelId.trim() ||
+							contextWindow === null ||
+							temperature === null ||
+							pinInvalid
+						}
 						onClick={() => {
 							setSaving(true);
 							void onSubmit({
@@ -385,6 +466,7 @@ export function AddModelDialog({
 								capabilities,
 								free,
 								promptCacheKey,
+								routing: openRouter ? routingValue : undefined,
 								...(contextWindow ? {contextWindow} : {}),
 								...(typeof temperature === 'number' ? {temperature} : {})
 							}).finally(() => setSaving(false));

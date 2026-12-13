@@ -243,7 +243,16 @@
       "freeSwitchDesc": "Los modelos de la zona gratuita quedan fijados al principio del menú de modelos.",
       "promptCacheKey": "Activar optimización de clave de caché",
       "promptCacheKeyDesc": "Envía prompt_cache_key (ID de sesión por defecto) en las peticiones para mejorar el acierto de caché de prefijo.",
-      "promptCacheKeyWarn": "Algunos proveedores que no admiten este parámetro pueden devolver errores; se puede desactivar en cualquier momento."
+      "promptCacheKeyWarn": "Algunos proveedores que no admiten este parámetro pueden devolver errores; se puede desactivar en cualquier momento.",
+      "routing": "Estrategia de enrutamiento",
+      "routingDesc": "Solo OpenRouter: decide qué proveedor aguas arriba atiende la solicitud.",
+      "routingDefault": "Predeterminada",
+      "routingPrice": "Más barato primero",
+      "routingThroughput": "Más rápido primero",
+      "routingPin": "Fijar proveedor",
+      "routingPinPlaceholder": "Nombre del proveedor, p. ej. Anthropic",
+      "routingPinInvalid": "Introduce un nombre de proveedor",
+      "routingPinWarn": "Fijar desactiva los respaldos: si ese proveedor no está disponible, la solicitud falla."
     },
     "health": {
       "title": "System health",

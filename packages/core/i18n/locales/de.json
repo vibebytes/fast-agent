@@ -243,7 +243,16 @@
       "freeSwitchDesc": "Modelle im Kostenlos-Bereich bleiben oben im Modellmenü angeheftet.",
       "promptCacheKey": "Cache-Key-Optimierung aktivieren",
       "promptCacheKeyDesc": "Sendet prompt_cache_key (standardmäßig die Session-ID) mit Anfragen, um Prefix-Cache-Treffer am Upstream zu verbessern.",
-      "promptCacheKeyWarn": "Manche Anbieter ohne Unterstützung dieses Parameters können Fehler liefern; jederzeit abschaltbar."
+      "promptCacheKeyWarn": "Manche Anbieter ohne Unterstützung dieses Parameters können Fehler liefern; jederzeit abschaltbar.",
+      "routing": "Routing-Strategie",
+      "routingDesc": "Nur OpenRouter: legt fest, welcher Upstream-Anbieter die Anfrage bearbeitet.",
+      "routingDefault": "Standard",
+      "routingPrice": "Günstigste zuerst",
+      "routingThroughput": "Schnellste zuerst",
+      "routingPin": "Anbieter festlegen",
+      "routingPinPlaceholder": "Anbietername, z. B. Anthropic",
+      "routingPinInvalid": "Bitte einen Anbieternamen eingeben",
+      "routingPinWarn": "Festlegung deaktiviert Fallbacks: Ist der Anbieter nicht verfügbar, schlägt die Anfrage fehl."
     },
     "health": {
       "title": "System health",

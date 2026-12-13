@@ -243,7 +243,16 @@
       "freeSwitchDesc": "무료 영역의 모델은 모델 메뉴 맨 위에 고정됩니다.",
       "promptCacheKey": "캐시 키 최적화 사용",
       "promptCacheKeyDesc": "요청에 prompt_cache_key(기본값: 세션 ID)를 포함하여 업스트림 접두사 캐시 적중률을 높입니다.",
-      "promptCacheKeyWarn": "이 파라미터를 지원하지 않는 일부 공급자는 오류가 발생할 수 있습니다. 언제든지 끌 수 있습니다."
+      "promptCacheKeyWarn": "이 파라미터를 지원하지 않는 일부 공급자는 오류가 발생할 수 있습니다. 언제든지 끌 수 있습니다.",
+      "routing": "라우팅 전략",
+      "routingDesc": "OpenRouter 전용: 요청을 처리할 업스트림 공급자를 결정합니다.",
+      "routingDefault": "기본값",
+      "routingPrice": "저가 우선",
+      "routingThroughput": "고속 우선",
+      "routingPin": "공급자 지정",
+      "routingPinPlaceholder": "공급자 이름(예: Anthropic)",
+      "routingPinInvalid": "공급자 이름을 입력하세요",
+      "routingPinWarn": "지정하면 폴백이 비활성화됩니다: 해당 공급자를 사용할 수 없으면 요청이 실패합니다."
     },
     "health": {
       "title": "System health",

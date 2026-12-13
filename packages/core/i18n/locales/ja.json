@@ -243,7 +243,16 @@
       "freeSwitchDesc": "無料枠のモデルはモデルメニューの先頭に固定されます。",
       "promptCacheKey": "キャッシュキー最適化を有効化",
       "promptCacheKeyDesc": "リクエストに prompt_cache_key（既定はセッション ID）を付与し、上流のプレフィックスキャッシュの命中率を高めます。",
-      "promptCacheKeyWarn": "このパラメーターに対応していないプロバイダーではエラーになる場合があります。いつでもオフにできます。"
+      "promptCacheKeyWarn": "このパラメーターに対応していないプロバイダーではエラーになる場合があります。いつでもオフにできます。",
+      "routing": "ルーティング戦略",
+      "routingDesc": "OpenRouterのみ有効：リクエストを処理する上流プロバイダーを決定します。",
+      "routingDefault": "デフォルト",
+      "routingPrice": "低価格優先",
+      "routingThroughput": "高速優先",
+      "routingPin": "プロバイダー指定",
+      "routingPinPlaceholder": "プロバイダー名（例：Anthropic）",
+      "routingPinInvalid": "プロバイダー名を入力してください",
+      "routingPinWarn": "指定するとフォールバックしません：そのプロバイダーが利用不可の場合、リクエストは失敗します。"
     },
     "health": {
       "title": "System health",

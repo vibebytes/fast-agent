@@ -14,7 +14,7 @@ import {useSettings} from './useSettings';
 import {useProviders, type Provider, type SeedModel} from './useProviders';
 import {clampEffort} from '../effortClamp';
 import {AddModelDialog} from './AddModelDialog';
-import {addModelOps, capabilityOp, contextWindowOp, defaultPromptCacheKey, editModelOps, freeOp, imageInputOp, promptCacheKeyOp, temperatureOp, visibilityOp} from './modelPatch';
+import {addModelOps, capabilityOp, contextWindowOp, defaultPromptCacheKey, editModelOps, freeOp, imageInputOp, isOpenRouter, promptCacheKeyOp, temperatureOp, visibilityOp} from './modelPatch';
 import {filterModelProviders} from './modelFilters';
 import {ChooseDefaultDialog} from './ChooseDefaultDialog';
 import {ProviderModelsGroup} from './ProviderModelsGroup';
@@ -378,6 +378,7 @@ export function ModelsSettings({engineReady, focusProviderId}: Props) {
 					providerName={addProvider?.name}
 					defaultFree={addProvider?.free === true}
 					defaultPromptCacheKey={defaultPromptCacheKey(addProvider?.baseUrl, addProvider?.id)}
+					openRouter={isOpenRouter(addProvider?.baseUrl, addProvider?.id)}
 					onOpenChange={open => {
 						if (!open) setAddFor(null);
 					}}
@@ -396,6 +397,7 @@ export function ModelsSettings({engineReady, focusProviderId}: Props) {
 					providerName={editingProvider?.name}
 					defaultFree={editingProvider?.free === true}
 					defaultPromptCacheKey={defaultPromptCacheKey(editingProvider?.baseUrl, editingProvider?.id)}
+					openRouter={isOpenRouter(editingProvider?.baseUrl, editingProvider?.id)}
 					onOpenChange={open => {
 						if (!open) setEditing(null);
 					}}

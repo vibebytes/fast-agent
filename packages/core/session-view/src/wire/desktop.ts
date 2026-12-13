@@ -388,6 +388,8 @@ export type ProviderModel = {
 	freeLocked?: boolean;
 	/** Explicit prompt_cache_key toggle; absent = default by provider (api.openai.com & openrouter.ai). */
 	promptCacheKey?: boolean;
+	/** OpenRouter provider routing: `'price' | 'throughput' | 'pin:<Vendor>'`; absent = default. */
+	routing?: string;
 	enabled: boolean;
 	source: string;
 };
