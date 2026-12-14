@@ -15,3 +15,25 @@ test('platformModel falls back when display lacks slash', () => {
 		model: 'deepseek'
 	});
 });
+
+test('platformModel keeps the provider row slug when the display has its own slash namespace', () => {
+	assert.deepEqual(
+		platformModel({
+			id: 'http-127-0-0-1-3425/cursor/gpt-6.3-astra@1m',
+			display: 'cursor/gpt-6.3-astra@1m',
+			providerId: 'http-127-0-0-1-3425'
+		}),
+		{platform: 'http-127-0-0-1-3425', model: 'cursor/gpt-6.3-astra@1m'}
+	);
+});
+
+test('platformModel prefers the id namespace over a vendor display namespace', () => {
+	assert.deepEqual(
+		platformModel({
+			id: 'custom-openai/openai/gpt-5.6-terra',
+			display: 'openai/gpt-5.6-terra',
+			providerId: 'custom-openai'
+		}),
+		{platform: 'custom-openai', model: 'openai/gpt-5.6-terra'}
+	);
+});
