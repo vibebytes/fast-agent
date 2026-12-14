@@ -12,6 +12,8 @@ import {
 import type {BridgeCommand, BridgeEvent} from '@fastllm/bridge-protocol';
 import {SessionController} from '../SessionController.js';
 import {assertSkillCommandPinned} from '../skillSlashContract.js';
+import {catalogFromProviders} from '../modelCatalog.js';
+import {platformModel} from '../../../renderer/src/composerPlatform.js';
 import {cueController, withSid} from './kit.js';
 
 test('model list command_result populates catalog without transcript noise', () => {
@@ -742,4 +744,127 @@ test('healDefaultModelDisplay heals sibling placeholder tasks when global chrome
 	controller.healDefaultModelDisplay('default', 'deepseek/deepseek-v4-flash');
 	assert.equal(taskB.modelDisplay, 'deepseek/deepseek-v4-flash');
 	assert.equal(taskA.model, 'openai/gpt-5.6-luna');
+});
+
+const namespacedProviders = [
+	{
+		id: 'http-127-0-0-1-3425',
+		name: 'http://127.0.0.1:3425',
+		enabled: true,
+		authType: 'api_key',
+		hasSecret: true,
+		models: [
+			{
+				modelId: 'cursor/gpt-6.3-astra@1m',
+				displayName: 'cursor/gpt-6.3-astra@1m',
+				aliases: [],
+				supportsThinking: true,
+				supportedEfforts: ['low', 'medium', 'high', 'max'],
+				defaultEffort: 'max',
+				enabled: true
+			}
+		]
+	},
+	{
+		id: 'deepseek',
+		name: 'DeepSeek',
+		enabled: true,
+		authType: 'api_key',
+		hasSecret: true,
+		models: [
+			{
+				modelId: 'deepseek-flash',
+				displayName: 'deepseek-flash',
+				aliases: [],
+				supportsThinking: true,
+				supportedEfforts: ['low', 'medium', 'high'],
+				defaultEffort: 'high',
+				enabled: true
+			}
+		]
+	}
+] as never;
+
+function pickCatalogModel(
+	controller: SessionController,
+	picked: 'http-127-0-0-1-3425' | 'deepseek',
+	taskId: string,
+	effort: string
+): void {
+	const catalog = controller.modelCatalog;
+	const entry = catalog.find(e => e.providerId === picked);
+	assert.ok(entry, `catalog entry for ${picked}`);
+	const pm = platformModel(entry!);
+	controller.selectModel(entry!.id, taskId);
+	controller.setModelSettings({platform: pm.platform, model: pm.model, effort, thinking: true}, taskId);
+}
+
+function submittedUseModel(
+	controller: SessionController,
+	taskId: string,
+	text: string,
+	sent: BridgeCommand[]
+): string | undefined {
+	sent.length = 0;
+	assert.equal(controller.sendMessage(text, undefined, taskId), true);
+	const submit = sent.find(c => c.type === 'SubmitUserMessage');
+	assert.ok(submit, 'submit command emitted');
+	return submit?.type === 'SubmitUserMessage' ? submit.useModel : undefined;
+}
+
+test('a local provider whose model id carries a vendor namespace sends its own providerId as the platform', () => {
+	const sent: BridgeCommand[] = [];
+	let seq = 0;
+	const controller = new SessionController({
+		clientId: 'cli',
+		send: cmd => {
+			sent.push(cmd);
+			return true;
+		},
+		createId: () => `msg-${++seq}`
+	});
+	const task = controller.createTask('T');
+	controller.acceptNewSession('sess', task.id);
+	controller.handleEvent({type: 'Attached', sessionId: 'sess', clientId: 'cli'});
+	controller.applyProviderCatalog(catalogFromProviders(namespacedProviders, 'deepseek/deepseek-flash'));
+
+	pickCatalogModel(controller, 'http-127-0-0-1-3425', task.id, 'max');
+	assert.equal(
+		submittedUseModel(controller, task.id, 'hello', sent),
+		'http-127-0-0-1-3425/cursor/gpt-6.3-astra@1m'
+	);
+});
+
+test('switching model after a provider failure sends the new model instead of the failed one', () => {
+	const sent: BridgeCommand[] = [];
+	let seq = 0;
+	const controller = new SessionController({
+		clientId: 'cli',
+		send: cmd => {
+			sent.push(cmd);
+			return true;
+		},
+		createId: () => `msg-${++seq}`
+	});
+	const task = controller.createTask('T');
+	controller.acceptNewSession('sess', task.id);
+	controller.handleEvent({type: 'Attached', sessionId: 'sess', clientId: 'cli'});
+	controller.applyProviderCatalog(catalogFromProviders(namespacedProviders, 'deepseek/deepseek-flash'));
+
+	pickCatalogModel(controller, 'http-127-0-0-1-3425', task.id, 'max');
+	assert.equal(
+		submittedUseModel(controller, task.id, 'hello', sent),
+		'http-127-0-0-1-3425/cursor/gpt-6.3-astra@1m'
+	);
+
+	// provider answers 429 insufficient_quota on the run above; the user picks another provider
+	pickCatalogModel(controller, 'deepseek', task.id, 'high');
+	assert.equal(submittedUseModel(controller, task.id, 'hello again', sent), 'deepseek/deepseek-flash');
+	assert.equal(task.model, 'deepseek/deepseek-flash');
+
+	pickCatalogModel(controller, 'http-127-0-0-1-3425', task.id, 'max');
+	assert.equal(
+		submittedUseModel(controller, task.id, 'back again', sent),
+		'http-127-0-0-1-3425/cursor/gpt-6.3-astra@1m'
+	);
 });
