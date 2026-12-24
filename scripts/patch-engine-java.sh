@@ -150,7 +150,7 @@ exec_mkdir
 exec "$java" --add-opens=java.base/java.nio=ALL-UNNAMED \
 	-XX:+UseG1GC \
 	-Xms1g \
-	-Xmx6g \
+	-Xmx4g \
 	-XX:+HeapDumpOnOutOfMemoryError \
 	-XX:+ExitOnOutOfMemoryError \
 	-XX:HeapDumpPath="${HOME}/.fast" \
@@ -229,7 +229,7 @@ if /i "!ARG:~0,2!"=="-J" (
 shift
 goto parse_args
 :run
-"%JAVA%" --add-opens=java.base/java.nio=ALL-UNNAMED -XX:+UseG1GC -Xms1g -Xmx6g -XX:+HeapDumpOnOutOfMemoryError -XX:+ExitOnOutOfMemoryError -XX:HeapDumpPath="%USERPROFILE%\.fast" -Xlog:gc*:file="%USERPROFILE%\.fast\logs\gc.log":"time,uptime,level,tags":filecount=3,filesize=32m %INI_ARGS% !JVM_FROM_ARGS! -Dfast.engines.yaml="%CONF%\engines.yaml" -Dfast.extensions.yaml="%CONF%\extensions.yaml" -Dfast.extensions="%EXTS%" %RUNTIME_ROOT% %AGENT_PORT% %AGENT_HTTP% %JOIN_PORT% %BRIDGE_WSS% %BRIDGE_WS% -cp "%ROOT%\lib\*" ai.fastllm.agent.cli.CliApp !APP_ARGS!
+"%JAVA%" --add-opens=java.base/java.nio=ALL-UNNAMED -XX:+UseG1GC -Xms1g -Xmx4g -XX:+HeapDumpOnOutOfMemoryError -XX:+ExitOnOutOfMemoryError -XX:HeapDumpPath="%USERPROFILE%\.fast" -Xlog:gc*:file="%USERPROFILE%\.fast\logs\gc.log":"time,uptime,level,tags":filecount=3,filesize=32m %INI_ARGS% !JVM_FROM_ARGS! -Dfast.engines.yaml="%CONF%\engines.yaml" -Dfast.extensions.yaml="%CONF%\extensions.yaml" -Dfast.extensions="%EXTS%" %RUNTIME_ROOT% %AGENT_PORT% %AGENT_HTTP% %JOIN_PORT% %BRIDGE_WSS% %BRIDGE_WS% -cp "%ROOT%\lib\*" ai.fastllm.agent.cli.CliApp !APP_ARGS!
 EOF
 cp -f "$bin/fast-cli.bat" "$bin/fast.bat"
 echo "patched $bin/fast-cli to use bundled jre"
