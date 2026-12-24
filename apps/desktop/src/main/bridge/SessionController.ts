@@ -638,6 +638,15 @@ export class SessionController implements TaskCommands, SessionLifecycle, TaskVi
 				...(settings.effort ? {effort: settings.effort} : {}),
 				...(settings.thinking !== undefined ? {thinking: settings.thinking} : {})
 			});
+		}
+		const key = `${platform}/${model}`;
+		const prior = resolved.target;
+		const display =
+			prior && prior.model === key && prior.modelDisplay.trim()
+				? prior.modelDisplay
+				: (this.modelCatalog.find(e => e.id === key)?.display ?? key);
+		this.catalog.applyModel(key, display, prior);
+		if (resolved.sessionId) {
 			this.sendFn({
 				type: 'SetModelSettings',
 				sessionId: resolved.sessionId,

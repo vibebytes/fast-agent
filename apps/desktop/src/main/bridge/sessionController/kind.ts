@@ -375,6 +375,58 @@ test('setModelSettings survives a stale sessions_list until the new sampling is 
 	assert.equal(controller.effort, 'low');
 });
 
+test('a picked model replaces sticky model_settings on the next submit', () => {
+	const sent: BridgeCommand[] = [];
+	let n = 0;
+	const controller = new SessionController({
+		clientId: 'cli',
+		projectId: () => 'proj-1',
+		workspaceId: () => 'ws-1',
+		send: cmd => {
+			sent.push(cmd);
+			return true;
+		},
+		createId: () => `id-${++n}`
+	});
+	const task = controller.createTask('v083');
+	controller.acceptNewSession('sess-a', task.id, 'ws-1');
+	controller.handleEvent({type: 'Attached', sessionId: 'sess-a', clientId: 'cli'});
+	const stale = {
+		id: 'sess-a',
+		title: 'v083',
+		lastModified: '2026-12-17T00:00:00.000Z',
+		isCurrent: true,
+		messageCount: 1,
+		modelSettings: {platform: 'http-127-0-0-1-3425', model: 'cursor/gpt-6.2-sol@1m'}
+	};
+	controller.hydrateFromSessionsList([stale]);
+	assert.equal(task.model, 'http-127-0-0-1-3425/cursor/gpt-6.2-sol@1m');
+
+	assert.equal(controller.selectModel('copilot/claude-sonnet-5.5', task.id), true);
+	controller.hydrateFromSessionsList([
+		{...stale, lastModified: '2026-12-17T00:00:01.000Z'}
+	]);
+
+	assert.equal(
+		controller.setModelSettings(
+			{platform: 'copilot', model: 'claude-sonnet-5.5', effort: 'medium', thinking: true},
+			task.id
+		),
+		true
+	);
+	controller.hydrateFromSessionsList([
+		{...stale, lastModified: '2026-12-17T00:00:02.000Z'}
+	]);
+
+	sent.length = 0;
+	assert.equal(controller.sendMessage('check', undefined, task.id), true);
+	const submit = sent.find(c => c.type === 'SubmitUserMessage');
+	assert.ok(submit);
+	if (submit?.type === 'SubmitUserMessage') {
+		assert.equal(submit.useModel, 'copilot/claude-sonnet-5.5');
+	}
+});
+
 test('selectTask to Off task does not emit SetModelSettings(true) from composer materialize path', () => {
 	// Regression: DialogueComposer no longer persists thinking:true on mount.
 	// Controller chrome for Off must survive focus switch without a sticky overwrite.

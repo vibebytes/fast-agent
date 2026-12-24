@@ -434,11 +434,15 @@ export const DialogueComposer = memo(function DialogueComposer({
 		const nextThinking = entry.supportsThinking === true ? (thinking ?? true) : false;
 		setEffort(nextEffort);
 		setThinking(nextThinking);
-		const [modelOk] = await Promise.all([
-			window.fastIde.selectModel(entry.id, taskId),
-			persistModelSettings(platform, catalogModel, nextEffort, nextThinking, taskId)
-		]);
-		if (!modelOk) setOptimisticModelId(null);
+		const settingsOk = await persistModelSettings(
+			platform,
+			catalogModel,
+			nextEffort,
+			nextThinking,
+			taskId
+		);
+		const modelOk = await window.fastIde.selectModel(entry.id, taskId);
+		if (!settingsOk || !modelOk) setOptimisticModelId(null);
 	}
 
 	async function applyRunMode(mode: RunModeName) {

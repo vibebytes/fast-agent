@@ -9,8 +9,8 @@ export async function persistModelSettings(
 	nextEffort?: string,
 	nextThinking?: boolean,
 	taskId?: string | null
-): Promise<void> {
-	await window.fastIde.setModelSettings(
+): Promise<boolean> {
+	return window.fastIde.setModelSettings(
 		{
 			platform,
 			model: modelId,
