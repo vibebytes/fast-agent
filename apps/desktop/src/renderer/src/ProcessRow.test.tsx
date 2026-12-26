@@ -355,7 +355,9 @@ test('background starts and wait timeouts never paint as success; proc exit calm
 			envelopeReason: 'explicit_background'
 		}
 	});
-	const fake = fakeStore([liveProc({procId: 'pb', command: 'npm run dev'})]);
+	const fake = fakeStore([
+		liveProc({procId: 'pb', command: 'npm run dev', outputPreview: 'ready on :3000\nwatching\n'})
+	]);
 	const bgRender = await render(bg, {store: fake.store});
 	try {
 		const text = bgRender.container.textContent ?? '';
@@ -367,7 +369,22 @@ test('background starts and wait timeouts never paint as success; proc exit calm
 		);
 		assert.equal(
 			bgRender.container.querySelector('[data-proc-state]')?.getAttribute('data-proc-state'),
-			'running'
+			'backgrounded'
+		);
+		assert.equal(
+			bgRender.container.querySelector('[data-proc-pulse]'),
+			null,
+			'background start stays calm without pulsing so shell_wait owns the live spotlight'
+		);
+		assert.equal(
+			bgRender.container.querySelector('[data-proc-elapsed]'),
+			null,
+			'background start does not tick elapsed time'
+		);
+		assert.equal(
+			text.includes('ready on :3000'),
+			false,
+			'background start collapses to L0 single line without duplicating live ticker'
 		);
 
 		await act(async () => {

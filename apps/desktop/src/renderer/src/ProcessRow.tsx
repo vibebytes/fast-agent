@@ -15,10 +15,17 @@ import type {WorkspaceStore} from './workspaceStore';
 type ToolItem = Extract<TimelineItem, {kind: 'tool'}>;
 type ProcMeta = NonNullable<ToolItem['procMeta']>;
 
-export type ProcPhase = 'running' | 'still-running' | 'failed' | 'stopped' | 'done';
+export type ProcPhase =
+	| 'running'
+	| 'backgrounded'
+	| 'still-running'
+	| 'failed'
+	| 'stopped'
+	| 'done';
 
 const PHASE_SURFACE_CLASS: Record<ProcPhase, string> = {
 	running: 'border-emerald-500/30 bg-muted/35',
+	backgrounded: 'border-border/55 bg-muted/35',
 	'still-running': 'border-amber-500/30 bg-muted/35',
 	failed: 'border-red-500/30 bg-red-500/[0.03]',
 	stopped: 'border-border/55 bg-muted/30',
@@ -27,6 +34,7 @@ const PHASE_SURFACE_CLASS: Record<ProcPhase, string> = {
 
 const PHASE_BADGE_CLASS: Record<ProcPhase, string> = {
 	running: 'border-emerald-500/30 bg-emerald-500/10',
+	backgrounded: 'border-border/60 bg-background/85',
 	'still-running': 'border-amber-500/30 bg-amber-500/10',
 	failed: 'border-red-500/30 bg-red-500/10 text-red-600/85 dark:text-red-400/85',
 	stopped: 'border-border/55 bg-background/75 text-muted-foreground/60',
@@ -63,11 +71,12 @@ function procPhase(item: ToolItem, meta: ProcMeta, liveProc: LiveProc | undefine
 	}
 	if (item.status === 'error' || env === 'rejected') return 'failed';
 	if (env === 'killed') return 'stopped';
-	return item.status === 'running' || liveProc ? 'running' : 'done';
+	if (item.status === 'running') return 'running';
+	return liveProc ? 'backgrounded' : 'done';
 }
 
 const BG_PHASE_COPY: Record<
-	Exclude<ProcPhase, 'running'>,
+	Exclude<ProcPhase, 'running' | 'backgrounded'>,
 	{verb: string; fallback: string}
 > = {
 	'still-running': {
@@ -129,7 +138,12 @@ function procCopy(meta: ProcMeta, phase: ProcPhase): {verb?: string; fallback: s
 				};
 	}
 
-	const key = meta.action === 'kill' && phase !== 'failed' ? 'stopped' : phase === 'running' ? 'done' : phase;
+	const key =
+		meta.action === 'kill' && phase !== 'failed'
+			? 'stopped'
+			: phase === 'running' || phase === 'backgrounded'
+				? 'done'
+				: phase;
 	const pair = BG_PHASE_COPY[key];
 	return {verb: t(pair.verb), fallback: t(pair.fallback)};
 }
@@ -151,6 +165,8 @@ function ProcBadge({meta, phase}: {meta: ProcMeta; phase: ProcPhase}) {
 				<span className="relative inline-flex size-1.5 rounded-full bg-amber-500" />
 			</span>
 		);
+	} else if (phase === 'backgrounded') {
+		inner = <span aria-hidden className="size-1.5 rounded-full bg-emerald-500/75" />;
 	} else if (isFgRun) {
 		inner = <Terminal className="size-3" aria-hidden />;
 	} else if (phase === 'failed') {
@@ -279,7 +295,7 @@ export function ProcessRow({
 	);
 	const liveOutput = liveProc?.outputPreview?.replace(/\n$/, '') ?? '';
 	const output =
-		phase === 'running' || phase === 'still-running'
+		phase === 'running' || phase === 'still-running' || phase === 'backgrounded'
 			? liveOutput || staticOutput
 			: staticOutput || liveOutput;
 	const outFile = meta.outFile?.trim() || undefined;
@@ -297,6 +313,7 @@ export function ProcessRow({
 	);
 	const settledElapsed =
 		!liveElapsed &&
+		phase !== 'backgrounded' &&
 		item.startedAt != null &&
 		item.finishedAt != null &&
 		item.finishedAt >= item.startedAt
