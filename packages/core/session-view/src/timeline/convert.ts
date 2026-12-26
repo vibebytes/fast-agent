@@ -12,6 +12,7 @@ import type {PlanView} from '../plan.js';
 import {COMPACTION_WAIT_REASON, fileOp, thoughtChromeFrom} from '../chrome.js';
 import {normalizeToolOutput} from '../toolOutput.js';
 import type {TimelineItem, TimelineOptions} from '../timeline.js';
+import {procMetaForTool, type ProcIndex} from './procMeta.js';
 import {
 	formatToolArgs,
 	isExploreLike,
@@ -25,7 +26,8 @@ export function pushAssistantItems(
 	items: TimelineItem[],
 	entry: TranscriptEntry,
 	fileDiffs: Record<string, string | undefined>,
-	diffLineBudget: number
+	diffLineBudget: number,
+	procIndex?: ProcIndex
 ): void {
 	const tools = entry.tools ?? [];
 	const toolById = new Map(tools.map(t => [t.id, t]));
@@ -79,7 +81,7 @@ export function pushAssistantItems(
 			if (isWriteTool(tool.tool)) {
 				pushFileItem(items, tool, fileDiffs, diffLineBudget);
 			} else {
-				pushToolItem(items, tool);
+				pushToolItem(items, tool, procIndex);
 			}
 		}
 		flushExplore();
@@ -357,8 +359,13 @@ export function pushFileItem(
 	});
 }
 
-export function pushToolItem(items: TimelineItem[], tool: ToolCallView): void {
+export function pushToolItem(
+	items: TimelineItem[],
+	tool: ToolCallView,
+	procIndex?: ProcIndex
+): void {
 	const output = normalizeToolOutput(tool.output);
+	const procMeta = procMetaForTool(tool, procIndex);
 	items.push({
 		kind: 'tool',
 		id: tool.id,
@@ -370,9 +377,11 @@ export function pushToolItem(items: TimelineItem[], tool: ToolCallView): void {
 		exitCode: tool.exitCode ?? tool.fields?.exit ?? tool.fields?.exit_code ?? null,
 		summary: formatToolArgs(tool.tool, tool.args),
 		startedAt: tool.startedAt,
+		...(tool.finishedAt != null ? {finishedAt: tool.finishedAt} : {}),
 		...(tool.statusNote ? {statusNote: tool.statusNote} : {}),
 		...(tool.agentRunId ? {agentRunId: tool.agentRunId} : {}),
-		...(tool.dshCard ? {dshCard: tool.dshCard} : {})
+		...(tool.dshCard ? {dshCard: tool.dshCard} : {}),
+		...(procMeta ? {procMeta} : {})
 	});
 }
 export function plansById(entries: TranscriptEntry[]): Map<string, PlanView> {
@@ -389,7 +398,7 @@ export function plansById(entries: TranscriptEntry[]): Map<string, PlanView> {
 export function projectEntryToTimelineItems(
 	entry: TranscriptEntry,
 	_prevUser: TranscriptEntry | undefined,
-	options: TimelineOptions & {planViews?: Map<string, PlanView>} = {}
+	options: TimelineOptions & {planViews?: Map<string, PlanView>; procIndex?: ProcIndex} = {}
 ): TimelineItem[] {
 	const fileDiffs = options.fileDiffs ?? {};
 	const diffLineBudget = options.diffLineBudget ?? 9;
@@ -451,6 +460,6 @@ export function projectEntryToTimelineItems(
 		});
 		return items;
 	}
-	pushAssistantItems(items, entry, fileDiffs, diffLineBudget);
+	pushAssistantItems(items, entry, fileDiffs, diffLineBudget, options.procIndex);
 	return items;
 }

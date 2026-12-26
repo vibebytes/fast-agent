@@ -1,6 +1,11 @@
 import type {TranscriptEntry, TranscriptState} from './transcriptProjection.js';
 import type {PlanView} from './plan.js';
 import {
+	buildProcIndex,
+	entryProcFingerprint,
+	procIndexFingerprint
+} from './timeline/procMeta.js';
+import {
 	projectEntryToTimelineItems,
 	toTimelineItems,
 	type TimelineItem,
@@ -83,6 +88,8 @@ type EntryCacheRecord = {
 	planViewRef: PlanView | undefined;
 	/** Diff key, maintained lazily — only consulted when `fileDiffs` identity changed. */
 	diffFp: string;
+	/** Per-entry proc index dependency key — only consulted when procIndex changed. */
+	procSig: string;
 	/** Content fingerprint fallback for reference-unstable histories (IPC clones). */
 	fingerprint: string;
 	items: TimelineItem[];
@@ -112,6 +119,7 @@ export function createTimelineProjectionCache() {
 	let lastRerunMarkers: Record<string, string> | undefined;
 	let lastRerunFailed: Record<string, true> | undefined;
 	let lastHiddenRuns: ReadonlySet<string> | undefined;
+	let lastProcFp = '';
 
 	return function projectCached(
 		state: TimelineSource,
@@ -134,6 +142,10 @@ export function createTimelineProjectionCache() {
 		let prevUser: TranscriptEntry | undefined;
 		const entries = Array.isArray(state.entries) ? state.entries : [];
 		const planViews = plansByIdCached(entries);
+		const procIndex = buildProcIndex({entries, liveProcs: state.liveProcs});
+		const procFp = procIndexFingerprint(procIndex);
+		const procIndexUnchanged = procFp === lastProcFp;
+		lastProcFp = procFp;
 
 		for (const entry of entries) {
 			seen.add(entry.id);
@@ -154,9 +166,12 @@ export function createTimelineProjectionCache() {
 			const cached = entryCache.get(entry.id);
 
 			if (cached && cached.entryRef === entry && cached.planViewRef === planViewRef) {
-				// Reference fast path: diff key only re-checked when the diffs
-				// container itself changed identity.
-				if (fileDiffsUnchanged || diffFpOf(entry, fileDiffs) === cached.diffFp) {
+				// Reference fast path: diff & proc keys only re-checked when their
+				// upstream containers actually changed.
+				const diffHit = fileDiffsUnchanged || diffFpOf(entry, fileDiffs) === cached.diffFp;
+				const procHit =
+					procIndexUnchanged || entryProcFingerprint(entry, procIndex) === cached.procSig;
+				if (diffHit && procHit) {
 					items.push(...cached.items);
 					if (entry.role === 'user') {
 						prevUser = entry;
@@ -170,11 +185,13 @@ export function createTimelineProjectionCache() {
 			const fp =
 				entry.status === 'streaming' ? '' : entryFingerprint(entry, planViews);
 			const diffFp = diffFpOf(entry, fileDiffs);
+			const procSig = entryProcFingerprint(entry, procIndex);
 			if (
 				fp !== '' &&
 				cached &&
 				cached.fingerprint === fp &&
-				cached.diffFp === diffFp
+				cached.diffFp === diffFp &&
+				cached.procSig === procSig
 			) {
 				// Same content under a new object (e.g. IPC clone) — refresh refs.
 				cached.entryRef = entry;
@@ -183,12 +200,14 @@ export function createTimelineProjectionCache() {
 			} else {
 				const projected = projectEntryToTimelineItems(entry, prevUser, {
 					...options,
-					planViews
+					planViews,
+					procIndex
 				});
 				entryCache.set(entry.id, {
 					entryRef: entry,
 					planViewRef,
 					diffFp,
+					procSig,
 					fingerprint: fp,
 					items: projected
 				});

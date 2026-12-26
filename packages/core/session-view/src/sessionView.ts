@@ -110,7 +110,8 @@ export function createSessionViewProjector() {
 				approvals: state.approvals ?? [],
 				questions: state.questions ?? [],
 				questionBatches: state.questionBatches ?? [],
-				subagents: state.subagents ?? []
+				subagents: state.subagents ?? [],
+				liveProcs: state.liveProcs
 			},
 			{fileDiffs: lastFileDiffs, rerunMarkers: options.rerunMarkers, hiddenRuns: options.hiddenRuns}
 		);

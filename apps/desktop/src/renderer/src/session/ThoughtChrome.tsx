@@ -12,6 +12,7 @@ import type {TFunction} from 'i18next';
 import {useTranslation} from 'react-i18next';
 import {ToolCard} from '../ToolCard';
 import {classifyToolOutcome} from '../toolPresentation';
+import type {WorkspaceStore} from '../workspaceStore';
 import {formatThoughtChrome} from './formatChrome';
 import {LiveTicker} from './LiveTicker';
 import {
@@ -182,7 +183,15 @@ export function ExploringCollapsible({item}: {item: Extract<TimelineItem, {kind:
 	);
 }
 
-function ProcessStackStepRow({step}: {step: ProcessStackStep}) {
+function ProcessStackStepRow({
+	step,
+	store,
+	taskId
+}: {
+	step: ProcessStackStep;
+	store?: WorkspaceStore;
+	taskId?: string;
+}) {
 	return (
 		<div className="relative">
 			{step.kind === 'thought' ? (
@@ -190,7 +199,7 @@ function ProcessStackStepRow({step}: {step: ProcessStackStep}) {
 			) : step.kind === 'exploring' ? (
 				<ExploringCollapsible item={step} />
 			) : (
-				<ToolCard item={step} />
+				<ToolCard item={step} store={store} taskId={taskId} />
 			)}
 		</div>
 	);
@@ -207,7 +216,15 @@ function processStackCollapsedLabel(
 	return last.title || t('shell.process.steps', {count: item.stepCount});
 }
 
-export function ProcessStackView({item}: {item: Extract<TimelineItem, {kind: 'processStack'}>}) {
+export function ProcessStackView({
+	item,
+	store,
+	taskId
+}: {
+	item: Extract<TimelineItem, {kind: 'processStack'}>;
+	store?: WorkspaceStore;
+	taskId?: string;
+}) {
 	const {t} = useTranslation();
 	// Always start collapsed — `item.open` is the live-tip / shimmer signal only.
 	const [open, setOpen] = useState(false);
@@ -267,7 +284,7 @@ export function ProcessStackView({item}: {item: Extract<TimelineItem, {kind: 'pr
 				>
 					<div className="flex flex-col gap-1">
 						{item.steps.map(step => (
-							<ProcessStackStepRow key={step.id} step={step} />
+							<ProcessStackStepRow key={step.id} step={step} store={store} taskId={taskId} />
 						))}
 					</div>
 				</div>

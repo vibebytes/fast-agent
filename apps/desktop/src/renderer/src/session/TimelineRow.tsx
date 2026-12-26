@@ -111,7 +111,7 @@ export const TimelineRow = memo(function TimelineRow({
 			body = <ExploringCollapsible item={item} />;
 			break;
 		case 'processStack':
-			body = <ProcessStackView item={item} />;
+			body = <ProcessStackView item={item} store={store} taskId={decisionScope} />;
 			break;
 		case 'activity':
 			body = <p className="text-[13px] text-muted-foreground">{item.summary}</p>;
@@ -143,13 +143,13 @@ export const TimelineRow = memo(function TimelineRow({
 						{item.dshCard ? (
 							<DshToolCard card={{...item.dshCard, status: item.status}} />
 						) : (
-							<ToolCard item={item} />
+							<ToolCard item={item} store={store} taskId={decisionScope} />
 						)}
 					</MessageStopHost>
 				) : item.dshCard ? (
 					<DshToolCard card={{...item.dshCard, status: item.status}} />
 				) : (
-					<ToolCard item={item} />
+					<ToolCard item={item} store={store} taskId={decisionScope} />
 				);
 			break;
 		case 'assistant':

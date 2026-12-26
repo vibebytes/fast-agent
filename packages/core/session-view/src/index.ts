@@ -270,8 +270,24 @@ export {
 	type TimelineOptions,
 	type TimelineSource,
 	type ChatListRow,
-	type ForeignEntryFold
+	type ForeignEntryFold,
+	type ProcAction,
+	type ProcEnvelopeInfo,
+	type ProcEnvelopeStatus,
+	type ProcIndex,
+	type ProcIndexEntry,
+	type ProcMeta,
+	type ProcMode
 } from './timeline.js';
+
+export {
+	buildProcIndex,
+	entryProcFingerprint,
+	isShellProcTool,
+	parseShellEnvelopeInfo,
+	procIndexFingerprint,
+	procMetaForTool
+} from './timeline/procMeta.js';
 
 /** @deprecated Production hosts: prefer createSessionViewProjector / projectSessionView. */
 export {

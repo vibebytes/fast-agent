@@ -37,6 +37,7 @@ import {ScheduledPlans} from './sidebar/ScheduledSidebar';
 import type {OpenTeamsRequest} from './TeamsWorkbench';
 import {AppChrome} from './shell/AppChrome';
 import {readStored, readStoredBool} from './shell/layoutPrefs';
+import {onProcLogOpenRequest} from './procLog/openRequest';
 import {onSurfaceOpenRequest} from './surfaces/openRequest';
 import {useAppWindow} from './shell/useAppWindow';
 
@@ -389,6 +390,14 @@ export function App({store}: {store: WorkspaceStore}) {
 			if (!rightRailOpenRef.current) expandRightRail();
 		});
 	}, [expandRightRail]);
+	useEffect(() => {
+		return onProcLogOpenRequest(() => {
+			if (!rightRailOpenRef.current) {
+				setRailTabIntent('content');
+				setRightRailOpen(true);
+			}
+		});
+	}, []);
 	const onOpenReviewDiff = useCallback((changeId: string, path: string) => {
 		setRailTabIntent('content');
 		setRightRailOpen(true);
@@ -751,6 +760,7 @@ export function App({store}: {store: WorkspaceStore}) {
 										review={reviewUi}
 											onReviewDirtyPaths={onReviewDirtyPaths}
 											onRefreshGit={refreshGitForce}
+											store={store}
 										/>
 									</ErrorBoundary>
 								</ResizablePanel>

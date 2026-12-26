@@ -12,8 +12,10 @@ import {ToolOutputPreview} from './ToolOutputPreview';
 import type {SubagentKind} from './session/SubagentWorkCard';
 import {StreamingMarkdownMessage} from './MarkdownMessage';
 import {MediaStage} from './MediaStage';
+import {ProcessRow} from './ProcessRow';
 import {extractMediaArtifact} from './toolMedia';
 import {shouldThresholdFoldTool} from './thresholdFold';
+import type {WorkspaceStore} from './workspaceStore';
 import {
 	classifyToolOutcome,
 	displayToolOutput,
@@ -491,7 +493,15 @@ function SubagentCard({item}: {item: ToolItem}) {
 	);
 }
 
-export function ToolCard({item}: {item: ToolItem}) {
+export function ToolCard({
+	item,
+	store,
+	taskId
+}: {
+	item: ToolItem;
+	store?: WorkspaceStore;
+	taskId?: string;
+}) {
 	if (isSkillView(item.tool)) return <SkillViewCard item={item} />;
 	if (isSubagentTool(item.tool)) return <SubagentCard item={item} />;
 
@@ -501,6 +511,11 @@ export function ToolCard({item}: {item: ToolItem}) {
 	const shellEnv = parseShellEnvelope(output);
 	const displayItem = raw === (item.output ?? '') ? item : {...item, output: raw};
 	const media = extractMediaArtifact(output, item.summary, item.title);
+	// Shell-family process rows: unified lightweight row (L0 / L1 / L2); media and
+	// artifacts still keep the frame below them.
+	if (item.procMeta && !item.dshCard && !media && !artifact) {
+		return <ProcessRow item={item} store={store} taskId={taskId} />;
+	}
 	const thresholdFold = shouldThresholdFoldTool(displayItem);
 	// Successful tool cards settle to their one-line header (shell commands and
 	// non-command tools like goal). Running / failed keep evidence visible.

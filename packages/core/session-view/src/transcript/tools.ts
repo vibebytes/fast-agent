@@ -1,4 +1,5 @@
 import type {BridgeEvent} from '@fastllm/bridge-protocol';
+import {isShellProcTool, parseShellEnvelopeInfo} from '../procEnvelope.js';
 import {normalizeToolOutput, parseExitCode, resolveToolStatus} from '../toolOutput.js';
 import {sameRunId} from '../turnIdentity.js';
 import {CHILD_WORK_TERMINAL, patchSubagentRowFromChildWork} from './drawers.js';
@@ -112,11 +113,14 @@ export function applyToolOutput(
 ): TranscriptState {
 	return settleParentTool(state, event, entry => ({
 		...entry,
-		tools: (entry.tools ?? []).map(t =>
-			t.id === event.id
-				? {...t, output: `${t.output ?? ''}${event.text}`}
-				: t
-		)
+		tools: (entry.tools ?? []).map(t => {
+			if (t.id !== event.id) return t;
+			const output = `${t.output ?? ''}${event.text}`;
+			const procInfo =
+				t.procInfo ??
+				(isShellProcTool(t.tool) ? parseShellEnvelopeInfo(output) : undefined);
+			return procInfo ? {...t, output, procInfo} : {...t, output};
+		})
 	}));
 }
 
@@ -148,6 +152,8 @@ export function applyToolFinished(
 				output = output ? `${output}\npath: ${mediaPath}` : `path: ${mediaPath}`;
 			}
 			const exit = parseExitCode(fields, raw);
+			const procInfo =
+				(isShellProcTool(t.tool) ? parseShellEnvelopeInfo(raw) : undefined) ?? t.procInfo;
 			return {
 				...t,
 				fields,
@@ -158,7 +164,9 @@ export function applyToolFinished(
 					raw,
 					fallback: t.status
 				}),
-				output
+				output,
+				...(t.startedAt != null ? {finishedAt: Date.now()} : {}),
+				...(procInfo ? {procInfo} : {})
 			};
 		})
 	}));

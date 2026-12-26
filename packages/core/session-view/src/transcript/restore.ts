@@ -1,5 +1,6 @@
 import type {BridgeEvent} from '@fastllm/bridge-protocol';
 import {planBuildDisplayContent, planFromWire} from '../plan.js';
+import {isShellProcTool, parseShellEnvelopeInfo} from '../procEnvelope.js';
 import {normalizeToolOutput} from '../toolOutput.js';
 import {rememberDocument} from '../chatDocument.js';
 import {runChromeTransition} from '../runChrome.js';
@@ -222,13 +223,18 @@ function entriesFromRestoredTurns(
 						}
 					}
 				: {}),
-			tools: (rt.tools ?? []).map(t => ({
-				id: t.id,
-				tool: t.tool,
-				args: t.args ?? undefined,
-				output: normalizeToolOutput(t.summary ?? ''),
-				status: t.status === 'failed' || t.status === 'error' ? 'error' : 'success'
-			})),
+			tools: (rt.tools ?? []).map(t => {
+				const raw = t.summary ?? '';
+				const procInfo = isShellProcTool(t.tool) ? parseShellEnvelopeInfo(raw) : undefined;
+				return {
+					id: t.id,
+					tool: t.tool,
+					args: t.args ?? undefined,
+					output: normalizeToolOutput(raw),
+					status: t.status === 'failed' || t.status === 'error' ? 'error' : 'success',
+					...(procInfo ? {procInfo} : {})
+				};
+			}),
 			segments: restoreSegmentsFromTurn(rt)
 		});
 	}

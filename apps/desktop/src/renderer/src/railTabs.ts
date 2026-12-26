@@ -8,6 +8,7 @@ import {
 	GitCompare,
 	Globe,
 	PenLine,
+	ScrollText,
 	TerminalSquare,
 	type LucideIcon
 } from 'lucide-react';
@@ -29,7 +30,15 @@ export type RailTabKind =
 	| 'context'
 	| 'scheduled'
 	| 'surface'
-	| 'mcp-app';
+	| 'mcp-app'
+	| 'proc-log';
+
+export type ProcLogTabRef = {
+	logPath: string;
+	procId?: string;
+	command?: string;
+	sessionId?: string;
+};
 
 export type RailTab = {
 	id: string;
@@ -67,10 +76,12 @@ export type RailTab = {
 	repoPath?: string;
 	/** Cursor/view position requested by file-click links. */
 	targetPosition?: {line: number; endLine?: number; nonce: number};
+	/** Read-only process log reference; only set when kind === 'proc-log'. */
+	procLog?: ProcLogTabRef;
 };
 
 /** `files` is pinned and `diff` needs a change to review, so neither is offered as a blank tab. */
-export type NewTabKind = Exclude<RailTabKind, 'files' | 'diff' | 'surface' | 'mcp-app'>;
+export type NewTabKind = Exclude<RailTabKind, 'files' | 'diff' | 'surface' | 'mcp-app' | 'proc-log'>;
 
 type NewTabOption = {
 	kind: NewTabKind;
@@ -117,8 +128,37 @@ export function railTabTitle(tab: RailTab, tr: Translate = t): string {
 		case 'terminal':
 		case 'surface':
 		case 'mcp-app':
+		case 'proc-log':
 			return tab.title;
 	}
+}
+
+export function railTabTooltip(tab: RailTab, tr: Translate = t): string {
+	if (tab.kind === 'proc-log' && tab.procLog) {
+		return tab.procLog.command
+			? `${tab.procLog.command}\n${tab.procLog.logPath}`
+			: tab.procLog.logPath;
+	}
+	return railTabTitle(tab, tr);
+}
+
+export function procLogTabId(logPath: string): string {
+	return `proc-log:${logPath}`;
+}
+
+export function procLogTab(req: ProcLogTabRef): RailTab {
+	const name = req.logPath.split(/[/\\]/).filter(Boolean).pop() ?? req.logPath;
+	return {
+		id: procLogTabId(req.logPath),
+		kind: 'proc-log',
+		title: name,
+		procLog: {
+			logPath: req.logPath,
+			...(req.procId ? {procId: req.procId} : {}),
+			...(req.command ? {command: req.command} : {}),
+			...(req.sessionId ? {sessionId: req.sessionId} : {})
+		}
+	};
 }
 
 /** Stable id so openers can focus the tab without waiting on a `setTabs` updater. */
@@ -287,6 +327,8 @@ export function TabKindIcon({kind, className}: {kind: RailTabKind; className?: s
 			case 'surface':
 			case 'mcp-app':
 				return Boxes;
+			case 'proc-log':
+				return ScrollText;
 		}
 	})();
 	return createElement(icon, {className: cls});

@@ -14,6 +14,17 @@ import type {FileOp, ThoughtChrome} from './chrome.js';
 import {engineRunId, plansById, projectEntryToTimelineItems} from './timeline/convert.js';
 import {flattenTimelineItems, wrapForeignFolds} from './timeline/foreignFold.js';
 import {wrapProcessStacks} from './timeline/processStack.js';
+import {buildProcIndex, type ProcMeta} from './timeline/procMeta.js';
+
+export type {
+	ProcAction,
+	ProcEnvelopeInfo,
+	ProcEnvelopeStatus,
+	ProcIndex,
+	ProcIndexEntry,
+	ProcMeta,
+	ProcMode
+} from './timeline/procMeta.js';
 
 export type {FileOp, NetworkWait, ThoughtChrome} from './chrome.js';
 export {
@@ -151,11 +162,15 @@ export type TimelineItem =
 			summary: string | null;
 			/** Epoch ms when tool started running (for elapsed UI). */
 			startedAt?: number;
+			/** Epoch ms when tool finished (for settled duration UI). */
+			finishedAt?: number;
 			/** Live wait/retry note from the workload wire (running subagent rows). */
 			statusNote?: string;
 			/** Delegation run id (agent_call_*); marks child-run routed tool rows. */
 			agentRunId?: string;
 			dshCard?: ToolCallView['dshCard'];
+			/** Shell-family process metadata (shell / shell_wait / shell_kill / shell_list). */
+			procMeta?: ProcMeta;
 	  }
 	| {
 			kind: 'file';
@@ -377,6 +392,7 @@ export type TimelineSource = Pick<TranscriptState, 'entries' | 'approvals' | 'qu
 	questionBatches?: TranscriptState['questionBatches'];
 	subagents?: TranscriptState['subagents'];
 	contextInjections?: TranscriptState['contextInjections'];
+	liveProcs?: TranscriptState['liveProcs'];
 }
 
 /**
@@ -389,6 +405,7 @@ export function toTimelineItems(
 	const rawItems: TimelineItem[] = [];
 	let prevUser: TranscriptEntry | undefined;
 	const planViews = plansById(state.entries);
+	const procIndex = buildProcIndex(state);
 	const markers = options.rerunMarkers ?? {};
 
 	for (const entry of state.entries) {
@@ -403,7 +420,7 @@ export function toTimelineItems(
 			options.hiddenRuns?.has(run)
 		)
 			continue;
-		rawItems.push(...projectEntryToTimelineItems(entry, prevUser, {...options, planViews}));
+		rawItems.push(...projectEntryToTimelineItems(entry, prevUser, {...options, planViews, procIndex}));
 		if (entry.role === 'user') {
 			prevUser = entry;
 		}

@@ -1,4 +1,5 @@
 import type {PlanView} from '../plan.js';
+import type {ProcEnvelopeInfo} from '../procEnvelope.js';
 import {IDLE_RUN_CHROME, type RunChrome} from '../runChrome.js';
 
 export type ToolCallView = {
@@ -6,12 +7,16 @@ export type ToolCallView = {
 	tool: string;
 	args?: Record<string, string>;
 	output?: string;
+	/** ShellEnvelope subset kept before output normalization unwraps it. */
+	procInfo?: ProcEnvelopeInfo;
 	/** Bridge tool_finished fields (may include exit / exit_code). */
 	fields?: Record<string, string>;
 	exitCode?: string;
 	status: 'running' | 'success' | 'error' | 'cancelled';
 	/** Epoch ms when the tool entered running (client clock). */
 	startedAt?: number;
+	/** Epoch ms when the tool finished (client clock). */
+	finishedAt?: number;
 	/** Subagent delegation run id (agent_call_*); keys finish patches per delegation. */
 	agentRunId?: string;
 	/** Live wait/retry note from the workload wire (e.g. "waiting llm 5s"); running rows only. */

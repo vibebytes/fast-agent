@@ -9,6 +9,7 @@ import {ContextPane} from './panes/ContextPane';
 import {DocumentPane} from './panes/DocumentPane';
 import {FilesPane} from './panes/FilesPane';
 import {GitDiffPane} from './panes/GitDiffPane';
+import {ProcLogPane} from './panes/ProcLogPane';
 import {ReviewDiffPane} from './panes/ReviewDiffPane';
 import {TerminalPane} from './panes/TerminalPane';
 import {McpAppView} from './mcpApp/McpAppView';
@@ -17,6 +18,7 @@ import type {MintSurfaceToken} from './surfaces/SurfaceHost';
 import type {ReviewRow} from './review/agentReview';
 import type {AgentReview} from './review/useAgentReview';
 import type {RailTab} from './railTabs';
+import type {WorkspaceStore} from './workspaceStore';
 
 const ScheduledJobsPane = lazy(() =>
 	import('./panes/ScheduledJobsPane').then(m => ({default: m.ScheduledJobsPane}))
@@ -43,7 +45,8 @@ export function RailTabBody({
 	documentActive,
 	onDocumentSave,
 	onDocumentBuffer,
-	mintSurfaceToken
+	mintSurfaceToken,
+	store
 }: {
 	tab: RailTab;
 	project: ProjectState | null;
@@ -72,6 +75,7 @@ export function RailTabBody({
 	onDocumentSave?: (content: string) => void;
 	onDocumentBuffer?: (handle: MonacoEditorHandle | null) => void;
 	mintSurfaceToken?: MintSurfaceToken;
+	store?: WorkspaceStore;
 }) {
 	switch (tab.kind) {
 		case 'files':
@@ -135,6 +139,16 @@ export function RailTabBody({
 					active={active ?? false}
 				/>
 			) : null;
+		case 'proc-log':
+			return (
+				<ProcLogPane
+					tab={tab}
+					project={project}
+					active={active ?? false}
+					store={store}
+					focusSessionId={focusSessionId}
+				/>
+			);
 		case 'scheduled':
 			return (
 				<ScheduledJobsPane

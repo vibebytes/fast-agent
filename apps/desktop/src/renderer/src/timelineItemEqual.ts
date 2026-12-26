@@ -1,4 +1,21 @@
-import type {ThoughtChrome, TimelineItem} from '@fast-ide/session-view';
+import type {ProcMeta, ThoughtChrome, TimelineItem} from '@fast-ide/session-view';
+
+function procMetaEqual(a: ProcMeta | undefined, b: ProcMeta | undefined): boolean {
+	if (a === b) return true;
+	if (!a || !b) return false;
+	return (
+		a.action === b.action &&
+		a.mode === b.mode &&
+		a.procId === b.procId &&
+		a.command === b.command &&
+		a.outFile === b.outFile &&
+		a.timeoutMs === b.timeoutMs &&
+		a.tailLines === b.tailLines &&
+		a.isPoll === b.isPoll &&
+		a.envelopeStatus === b.envelopeStatus &&
+		a.envelopeReason === b.envelopeReason
+	);
+}
 
 function thoughtChromeEqual(a: ThoughtChrome, b: ThoughtChrome): boolean {
 	if (a.kind !== b.kind) return false;
@@ -117,7 +134,9 @@ export function timelineItemEqual(a: TimelineItem, b: TimelineItem): boolean {
 				a.command === b.command &&
 				a.exitCode === b.exitCode &&
 				a.summary === b.summary &&
-				a.startedAt === b.startedAt
+				a.startedAt === b.startedAt &&
+				a.finishedAt === b.finishedAt &&
+				procMetaEqual(a.procMeta, b.procMeta)
 			);
 		case 'approval':
 			return (

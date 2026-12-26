@@ -1,10 +1,14 @@
-import type {ToolCallView} from '../transcriptProjection.js';
+import type {ToolCallView} from '../transcript/state.js';
 import {classifyToolActivity} from '../diff.js';
+import {isShellProcTool} from '../procEnvelope.js';
 
 export function isExploreLike(tool: string): boolean {
 	// Subagent delegation rows ("agent: <name>") always stand alone — the agent's
 	// display name must not leak into the activity classifier (e.g. "researcher").
 	if (tool.startsWith('agent: ')) return false;
+	// Shell-family rows stay process rows (`shell_list` would otherwise match the
+	// read/list activity heuristic and vanish into an Exploring group).
+	if (isShellProcTool(tool)) return false;
 	const kind = classifyToolActivity(tool);
 	return kind === 'explored' || kind === 'searched' || kind === 'fetched';
 }

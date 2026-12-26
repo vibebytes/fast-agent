@@ -43,6 +43,7 @@ import {mcpAppBus, parseAppEvent} from './mcpApp/store';
 import {liveKeysOf} from './mcpApp/catalog';
 import {useMcpAppCatalog} from './mcpApp/useMcpAppCatalog';
 import {onOpenMcpApp} from './mcpApp/openRequest';
+import {onProcLogOpen} from './procLog/openRequest';
 import {parseSurfaceOpen, parseSurfaceState} from './surfaces/surfaceEvents';
 import type {SurfaceOpen} from './surfaces/surfaceEvents';
 import {onSurfaceOpen} from './surfaces/openRequest';
@@ -70,7 +71,10 @@ import {
 	mcpAppTabId,
 	newTabOptions,
 	newTabId,
+	procLogTab,
+	procLogTabId,
 	railTabTitle,
+	railTabTooltip,
 	withdrawMcpAppTabs,
 	type NewTabKind,
 	type RailTab,
@@ -79,6 +83,7 @@ import {
 } from './railTabs';
 import {basename} from './session/path';
 import {initialHandledRequestNonce} from './railOpenRequest';
+import type {WorkspaceStore} from './workspaceStore';
 
 export type {RailTabKind, RailTab};
 export {createRailTab};
@@ -100,7 +105,8 @@ function RightWorkbenchImpl({
 	gitStatus,
 	review,
 	onReviewDirtyPaths,
-	onRefreshGit
+	onRefreshGit,
+	store
 }: {
 	changes: CodeChange[];
 	project: ProjectState | null;
@@ -136,6 +142,7 @@ function RightWorkbenchImpl({
 	/** Document tabs whose buffer has diverged — Keep/Undo must confirm before covering them. */
 	onReviewDirtyPaths?: (paths: readonly string[]) => void;
 	onRefreshGit?: () => void;
+	store?: WorkspaceStore;
 }) {
 	const [tabs, setTabs] = useState<RailTab[]>(() => [
 		filesTab(),
@@ -668,6 +675,16 @@ function RightWorkbenchImpl({
 		});
 	}, []);
 
+	// Process logs: singleton read-only tab per logPath; drains requests buffered while collapsed.
+	useEffect(() => {
+		return onProcLogOpen(req => {
+			const id = procLogTabId(req.logPath);
+			setTabs(prev => (prev.some(tab => tab.id === id) ? prev : [...prev, procLogTab(req)]));
+			setEverActive(prev => (prev.has(id) ? prev : new Set(prev).add(id)));
+			setActiveId(id);
+		});
+	}, []);
+
 	// An app tab must never outlive its server: a removed server (or a dropped `ui://` page) closes
 	// it. This is a withdrawal, not a user close, so it must **not** touch `mcpAppClosedRef` — if the
 	// server comes back the page is allowed to open again.
@@ -736,7 +753,7 @@ function RightWorkbenchImpl({
 									? 'bg-background text-foreground shadow-2xs border border-border/80 font-medium'
 									: 'text-muted-foreground/90 hover:bg-muted/50 hover:text-foreground'
 							)}
-							title={railTabTitle(tab)}
+							title={railTabTooltip(tab)}
 						>
 							<TabKindIcon kind={tab.kind} />
 							<span className="min-w-0 truncate tracking-tight">
@@ -875,6 +892,7 @@ function RightWorkbenchImpl({
 											else buffersRef.current.delete(tab.id);
 										}}
 										mintSurfaceToken={mintSurfaceToken}
+										store={store}
 									/>
 								</Suspense>
 							</ErrorBoundary>
