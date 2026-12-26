@@ -9,6 +9,7 @@ import {
 	MonoTag
 } from './SettingsPrimitives';
 import {noticeKind, type ExtsView} from './useExtensions';
+import {visibleExtensionLedger, visibleExtensionRows} from './extensionVisibility';
 import type {ExtNote, ExtRow} from '@fastllm/bridge-client';
 
 export function extNoticeCopy(notice: string, t: (key: string, options?: {defaultValue?: string}) => string): string {
@@ -62,9 +63,7 @@ export function ExtensionsTab({
 		);
 	}
 
-	const visible = ext.extensions.filter(
-		row => row.phase !== 'Uninstalled' || row.enabled === false || ext.failed?.id === row.id
-	);
+	const visible = visibleExtensionRows(ext.extensions, ext.failed?.id);
 	return (
 		<div className="space-y-4">
 			<div className="flex flex-wrap items-center gap-2">
@@ -116,7 +115,7 @@ export function ExtensionsTab({
 				</SettingsSection>
 			)}
 
-			<LedgerTrail notes={ext.ledger} />
+			<LedgerTrail notes={visibleExtensionLedger(ext.ledger)} />
 		</div>
 	);
 }

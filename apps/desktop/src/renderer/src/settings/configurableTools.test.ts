@@ -5,6 +5,7 @@ import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import type {ConfigurableTool} from '@fast-ide/session-view';
 import {visiblePluginTabs} from './pluginTabs.js';
+import {visibleExtensionLedger, visibleExtensionRows} from './extensionVisibility.js';
 import {dialogControls, draftsFrom, modelRefOptions, submitToolForm, toolsSurface} from './toolForm.js';
 
 const LOCALES_DIR = path.resolve(
@@ -33,6 +34,31 @@ function tool(patch: Partial<ConfigurableTool> = {}): ConfigurableTool {
 
 test('plugin tabs place tools after skills and keep cli hidden', () => {
 	assert.deepEqual(visiblePluginTabs(), ['skills', 'tools', 'mcp', 'extensions']);
+});
+
+test('extension settings hide vibe3d rows and ledger entries without touching other extensions', () => {
+	const rows = [
+		{id: 'vibe3d', phase: 'Active', hotUnload: true, enabled: true},
+		{id: 'vibe3d', phase: 'Failed', hotUnload: true, enabled: true},
+		{id: 'code-index', phase: 'Active', hotUnload: false, enabled: true},
+		{id: 'memory', phase: 'Uninstalled', hotUnload: true, enabled: false}
+	] as const;
+	assert.deepEqual(
+		visibleExtensionRows(rows).map(row => row.id),
+		['code-index', 'memory']
+	);
+	assert.deepEqual(visibleExtensionRows(rows, 'vibe3d').map(row => row.id), ['code-index', 'memory']);
+	assert.deepEqual(
+		visibleExtensionLedger([
+			{id: 'vibe3d', mark: 'put'},
+			{id: 'code-index', mark: 'put'},
+			{id: 'memory', mark: 'drop'}
+		]),
+		[
+			{id: 'code-index', mark: 'put'},
+			{id: 'memory', mark: 'drop'}
+		]
+	);
 });
 
 test('engine not ready is the disabled empty state', () => {

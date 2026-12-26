@@ -37,6 +37,7 @@ import {pluginTabOrder, type PluginTabId} from './pluginTabs';
 import {ToolsPane} from './ToolsPane';
 import {ExtensionsTab, extNoticeCopy} from './PluginExtensions';
 import {useExtensions} from './useExtensions';
+import {visibleExtensionRows} from './extensionVisibility';
 import {McpPane, mcpNoticeCopy} from './McpPane';
 import {useMcpServers} from './useMcpServers';
 import {cn} from '@fast-ide/ui/lib/utils';
@@ -62,9 +63,7 @@ export function PluginsSettings({engineReady}: Props) {
 
 	const totalCount = skills.skills.length;
 	const mcpCount = mcp.servers.length;
-	const extCount = ext.extensions.filter(
-		row => row.phase !== 'Uninstalled' || row.enabled === false
-	).length;
+	const extCount = visibleExtensionRows(ext.extensions, ext.failed?.id).length;
 	const filtered = skills.skills.filter(skill => {
 		const q = filter.trim().toLowerCase();
 		if (!q) return true;
