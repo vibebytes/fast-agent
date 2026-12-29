@@ -319,7 +319,7 @@ Join our growing community to exchange agent prompts, share custom workflows, or
     <tr>
       <td align="center">
         <b>WeChat Group (微信群)</b><br/><br/>
-        <img src="docs/community/weichat.jpg?v=2" width="180" alt="WeChat group">
+        <img src="docs/community/wechat.jpg" width="180" alt="WeChat group">
       </td>
       <td align="center" width="260">
         <b>Discord Community</b><br/><br/>

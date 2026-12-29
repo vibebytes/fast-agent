@@ -319,7 +319,7 @@ pnpm pack:mobile                               # Android APK
     <tr>
       <td align="center">
         <b>官方微信交流群</b><br/><br/>
-        <img src="docs/community/weichat.jpg?v=2" width="180" alt="微信群二维码">
+        <img src="docs/community/wechat.jpg" width="180" alt="微信群二维码">
       </td>
       <td align="center" width="260">
         <b>Discord 国际社区</b><br/><br/>
